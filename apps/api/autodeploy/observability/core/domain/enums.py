@@ -27,3 +27,17 @@ class Unit(StrEnum):
 class VariableKind(StrEnum):
     LABEL = "label"  # pick from the values of a label
     TEXT = "text"
+
+
+class IssueStatus(StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"  # opens again when it happens again
+    IGNORED = "ignored"
+
+
+class IssueLevel(StrEnum):
+    FATAL = "fatal"
+    ERROR = "error"
+    WARNING = "warning"
+    INFO = "info"
+    DEBUG = "debug"

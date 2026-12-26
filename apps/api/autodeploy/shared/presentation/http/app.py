@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
@@ -11,6 +12,8 @@ from autodeploy.shared.infrastructure.db.session import ping
 from autodeploy.shared.presentation.http.exceptions import register_exception_handlers
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+# Has its own key and ignores cookies, so other origins may write to it: errors from browsers.
+CROSS_ORIGIN = re.compile(r"/api/[0-9]+/envelope/")
 
 
 def create_app(
@@ -40,7 +43,8 @@ def create_app(
 async def guard(request: Request, call_next: RequestResponseEndpoint) -> Response:
     """Middleware: refuse cross-origin writes, and set the security headers."""
     origin = request.headers.get("origin")
-    if request.method in UNSAFE and origin and urlsplit(origin).netloc != request.headers.get("host"):
+    is_foreign = origin and urlsplit(origin).netloc != request.headers.get("host")
+    if request.method in UNSAFE and is_foreign and not CROSS_ORIGIN.fullmatch(request.url.path):
         return JSONResponse({"detail": "Cross-origin request refused"}, 403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"

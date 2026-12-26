@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 from functools import lru_cache
 from typing import Any
@@ -11,6 +13,7 @@ from autodeploy.shared.infrastructure.config import get_config
 class FernetCipher(ICipher):
     def __init__(self, keys: str) -> None:
         """Comma-separated keys: the first encrypts, all of them decrypt."""
+        self._oldest = keys.split(",")[-1].strip().encode()
         self._fernet = MultiFernet([Fernet(key.strip()) for key in keys.split(",")])
 
     def encrypt(self, value: str) -> str:
@@ -25,6 +28,9 @@ class FernetCipher(ICipher):
     def decrypt_json(self, token: str) -> dict[str, Any]:
         result: dict[str, Any] = json.loads(self.decrypt(token))
         return result
+
+    def sign(self, value: str) -> str:
+        return hmac.new(self._oldest, value.encode(), hashlib.sha256).hexdigest()
 
 
 @lru_cache

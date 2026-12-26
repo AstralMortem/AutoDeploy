@@ -163,7 +163,7 @@ environment has its own network, so projects cannot reach each other.
 | [autodeploy.yaml](docs/autodeploy-yaml.md) | describing a project in its repository |
 | [Operations](docs/operations.md) | install options, backups, upgrades, troubleshooting |
 | [Security](docs/security.md) | what is protected, and the known limits |
-| [Observability](docs/observability.md) | dashboards, metrics, traces and log history |
+| [Observability](docs/observability.md) | dashboards, errors, metrics, traces and log history |
 | [Architecture](docs/architecture.md) and [decisions](docs/adr.md) | how it is built, and why |
 | [Plan](docs/PLAN.md) | scope, progress, and what comes later |
 

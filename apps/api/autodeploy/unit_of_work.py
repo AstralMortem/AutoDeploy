@@ -15,7 +15,7 @@ from autodeploy.identity.infrastructure.repository import (
     SAUserRepository,
 )
 from autodeploy.networking.infrastructure.repository import SADomainRepository
-from autodeploy.observability.infrastructure.repository import SADashboardRepository
+from autodeploy.observability.infrastructure.repository import SADashboardRepository, SAIssueRepository
 from autodeploy.operations.infrastructure.repository import SAAuditRepository, SAEventRepository
 from autodeploy.projects.infrastructure.repository import (
     SAApplicationRepository,
@@ -87,6 +87,10 @@ class SAUnitOfWork(BaseSAUnitOfWork):
     @property
     def dashboards(self) -> SADashboardRepository:
         return SADashboardRepository(self.session)
+
+    @property
+    def issues(self) -> SAIssueRepository:
+        return SAIssueRepository(self.session)
 
     @property
     def events(self) -> SAEventRepository:

@@ -10,6 +10,7 @@ const links = computed<NavigationMenuItem[]>(() => [
   { label: 'Deployments', icon: 'i-lucide-rocket', to: '/deployments' },
   { label: 'Infrastructure', icon: 'i-lucide-server', to: '/infrastructure' },
   { label: 'Monitoring', icon: 'i-lucide-chart-line', to: '/monitoring' },
+  { label: 'Errors', icon: 'i-lucide-bug', to: '/errors' },
   { label: 'Activity', icon: 'i-lucide-bell', to: '/activity' },
   { label: 'GitHub', icon: 'i-simple-icons-github', to: '/github' },
   ...(isAdmin.value ? [{ label: 'Settings', icon: 'i-lucide-settings', to: '/settings' }] : [])

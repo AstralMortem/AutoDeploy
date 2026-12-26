@@ -1,12 +1,15 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
-from autodeploy.observability.core.domain.entities import Dashboard
-from autodeploy.observability.core.domain.ids import DashboardID
+from autodeploy.observability.core.domain.entities import Dashboard, Issue
+from autodeploy.observability.core.domain.enums import IssueLevel, IssueStatus
+from autodeploy.observability.core.domain.ids import DashboardID, IssueID
 from autodeploy.observability.core.domain.value_objects import DashboardContent, DashboardVariable, Panel
-from autodeploy.projects.core.domain.ids import ApplicationID
+from autodeploy.projects.core.domain.entities import Application
+from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID
 from autodeploy.shared.core.application.queries import Query, QueryResultDTO
 
 
@@ -16,6 +19,7 @@ class SearchLogsQuery(Query):
     hours: int
     search: str
     level: str
+    around: datetime | None = None  # the minute before and after, instead of the last hours
 
 
 @dataclass(slots=True, frozen=True)
@@ -146,3 +150,65 @@ class PanelDataDTO(QueryResultDTO):
     rows: list[TableRowDTO] = field(default_factory=list)
     lines: list[LogLineDTO] = field(default_factory=list)
     truncated: bool = False
+
+
+@dataclass(slots=True, frozen=True)
+class ListIssuesQuery(Query):
+    status: IssueStatus
+    environment_id: EnvironmentID | None
+    application_id: ApplicationID | None
+
+
+@dataclass(slots=True, frozen=True)
+class GetIssueQuery(Query):
+    issue_id: IssueID
+
+
+@dataclass(slots=True, frozen=True)
+class GetErrorSetupQuery(Query):
+    application_id: ApplicationID
+
+
+@dataclass(slots=True, frozen=True)
+class IssueResultDTO(QueryResultDTO):
+    id: UUID
+    application_id: UUID
+    application: str
+    place: str  # project / environment
+    title: str
+    culprit: str
+    level: IssueLevel
+    status: IssueStatus
+    count: int
+    first_seen: datetime
+    last_seen: datetime
+    release: str | None
+
+    @classmethod
+    def from_entity(cls, issue: Issue, application: Application) -> IssueResultDTO:
+        return cls(
+            id=issue.id.value,
+            application_id=application.id.value,
+            application=application.name,
+            place=application.environment.place,
+            title=issue.title,
+            culprit=issue.culprit,
+            level=issue.level,
+            status=issue.status,
+            count=issue.count,
+            first_seen=issue.first_seen,
+            last_seen=issue.last_seen,
+            release=issue.release,
+        )
+
+
+@dataclass(slots=True, frozen=True)
+class IssueDetailsDTO(QueryResultDTO):
+    issue: IssueResultDTO
+    events: list[tuple[datetime, dict[str, Any]]]  # newest first
+
+
+@dataclass(slots=True, frozen=True)
+class ErrorSetupDTO(QueryResultDTO):
+    dsn: str  # for code that runs on this server
+    public_dsn: str | None  # for code in browsers; needs a domain for the panel

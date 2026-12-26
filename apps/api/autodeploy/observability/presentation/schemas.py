@@ -1,11 +1,19 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from autodeploy.observability.core.application.commands import CreateDashboardCommand, UpdateDashboardCommand
-from autodeploy.observability.core.domain.enums import DataSource, PanelKind, Unit, VariableKind
+from autodeploy.observability.core.application.queries import IssueDetailsDTO
+from autodeploy.observability.core.domain.enums import (
+    DataSource,
+    IssueLevel,
+    IssueStatus,
+    PanelKind,
+    Unit,
+    VariableKind,
+)
 from autodeploy.observability.core.domain.ids import DashboardID
 from autodeploy.observability.core.domain.value_objects import DashboardContent as DomainContent
 from autodeploy.observability.core.domain.value_objects import DashboardVariable as DomainVariable
@@ -133,3 +141,42 @@ class PanelData(Response):
     rows: list[TableRow]
     lines: list[LogLine]
     truncated: bool
+
+
+class ErrorIssue(Response):
+    id: UUID
+    application_id: UUID
+    application: str
+    place: str
+    title: str
+    culprit: str
+    level: IssueLevel
+    status: IssueStatus
+    count: int
+    first_seen: datetime
+    last_seen: datetime
+    release: str | None
+
+
+class ErrorEvent(Response):
+    at: datetime
+    content: dict[str, Any]
+
+
+class ErrorIssueDetails(Response):
+    issue: ErrorIssue
+    events: list[ErrorEvent]
+
+    @classmethod
+    def from_dto(cls, dto: IssueDetailsDTO) -> Self:
+        events = [ErrorEvent(at=at, content=content) for at, content in dto.events]
+        return cls(issue=ErrorIssue.from_dto(dto.issue), events=events)
+
+
+class ErrorSetup(Response):
+    dsn: str
+    public_dsn: str | None
+
+
+class IssueStatusIn(BaseModel):
+    status: IssueStatus

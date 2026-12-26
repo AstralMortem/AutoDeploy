@@ -75,3 +75,12 @@ platform replaces: Coolify, a host nginx, agents on other servers.
 ## 12. RabbitMQ for queues
 **Decision:** vhosts and users give real isolation and Celery supports it natively.
 *Trade-off:* the heaviest shared service (about 150 MB); Redis covers small Celery setups.
+
+## 13. Own receiver for errors
+*Alternatives:* GlitchTip behind its API; a frame of its pages.
+**Decision:** the API speaks the documented protocol of Sentry SDKs, and keeps errors in the platform's Postgres. GlitchTip
+needs about 270 MB and its own accounts, tokens and projects, which would have to be kept equal to ours.
+Applications send through Traefik, which is in their network already and passes on that one path only.
+The DSN is derived from the application's id and the secret key, so there is nothing to create or store.
+*Trade-off:* grouping, limits and cleanup are ours to maintain, there are no source maps, and one application's key cannot
+be replaced on its own.

@@ -112,6 +112,10 @@ async def test_panel_stays_on_ip_until_domain_works(client: httpx.AsyncClient, r
     await sync_platform_routes()
     config = routes("platform")
     assert config and "platform" not in config["routers"]
+    # Applications reach the receiver of errors through Traefik, and nothing else of the panel.
+    assert (
+        config["routers"]["errors"]["rule"] == "Host(`ad-traefik`) && PathRegexp(`^/api/[0-9]+/envelope/$`)"
+    )
     assert config["routers"]["platform-0-tls"]["rule"] == "Host(`panel.example.com`)"
     # The well-known path that verification depends on.
     assert (await client.get(PATH)).text == get_verifier().fingerprint()
