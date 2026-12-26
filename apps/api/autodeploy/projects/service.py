@@ -6,8 +6,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autodeploy.core.crypto import decrypt, encrypt
+from autodeploy.core.db import utcnow
 from autodeploy.core.errors import AppError, ConflictError, NotFoundError
 from autodeploy.core.jobs import enqueue
+from autodeploy.identity.settings import load_settings
+from autodeploy.networking.models import Domain
+from autodeploy.networking.service import add_domain, remove_domain
 from autodeploy.projects.models import Application, Environment, Project, Variable
 from autodeploy.projects.schemas import AppConfig, AppCreate, VariableIn, VariableOut
 from autodeploy.resources.models import Resource
@@ -43,6 +47,11 @@ async def create_environment(session: AsyncSession, project: Project, name: str)
 
 
 async def delete_environment(session: AsyncSession, environment: Environment) -> None:
+    if environment.preview_repository and not (environment.expires_at and environment.expires_at <= utcnow()):
+        environment.expires_at = utcnow()  # github.previews deletes everything in it
+        return
+    if await session.scalar(select(Environment.id).where(Environment.preview_of == environment.id).limit(1)):
+        raise ConflictError(f"Delete the pull request previews of {environment.name} first")
     names = (
         await session.scalars(select(Application.name).where(Application.environment_id == environment.id))
     ).all()
@@ -54,6 +63,20 @@ async def delete_environment(session: AsyncSession, environment: Environment) ->
     await enqueue(session, "environment.cleanup", {"network": environment.network}, max_attempts=5)
 
 
+async def update_environment(session: AsyncSession, environment: Environment, previews_enabled: bool) -> None:
+    if environment.preview_repository:
+        raise ConflictError("This environment is a preview itself")
+    if previews_enabled:
+        query = select(Environment.name).where(
+            Environment.project_id == environment.project_id,
+            Environment.previews_enabled,
+            Environment.id != environment.id,
+        )
+        if other := await session.scalar(query):
+            raise ConflictError(f"Previews are already created from {other}")
+    environment.previews_enabled = previews_enabled
+
+
 async def create_application(session: AsyncSession, environment: Environment, body: AppCreate) -> Application:
     query = select(Application.id).where(
         Application.environment_id == environment.id, Application.name == body.name
@@ -63,6 +86,8 @@ async def create_application(session: AsyncSession, environment: Environment, bo
     application = Application(environment=environment, **body.model_dump())
     session.add(application)
     await session.flush()
+    if application.port and (await load_settings(session)).apps_domain:
+        await add_domain(session, application, None, https=True)
     return application
 
 
@@ -83,6 +108,9 @@ def update_application(application: Application, changes: dict[str, object]) -> 
 
 async def delete_application(session: AsyncSession, application: Application, delete_volumes: bool) -> None:
     application.deleting = True
+    # Now, not by cascade: their DNS records have to go too.
+    for domain in await session.scalars(select(Domain).where(Domain.application_id == application.id)):
+        await remove_domain(session, domain)
     payload = {"application_id": str(application.id), "delete_volumes": delete_volumes}
     await enqueue(session, "application.delete", payload, key=f"app:{application.id}", max_attempts=5)
 

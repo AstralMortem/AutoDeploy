@@ -39,6 +39,11 @@ export interface Environment {
   id: string
   name: string
   applications: AppSummary[]
+  previews_enabled: boolean
+  preview_of: string | null
+  preview_repository: string | null
+  preview_number: number | null
+  expires_at: string | null
 }
 
 export interface Project {
@@ -63,6 +68,7 @@ export interface AppConfig {
   git_url: string | null
   branch: string | null
   auto_deploy: boolean
+  watch_paths: string[]
   build_strategy: 'dockerfile' | 'static'
   build_context: string
   dockerfile_path: string

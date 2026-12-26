@@ -51,6 +51,10 @@ class AppConfig(BaseModel):
     git_url: str | None = Field(default=None, pattern=r"^https://[\w.-]+(:\d+)?/[\w./~-]+$", max_length=300)
     branch: GitRef | None = None
     auto_deploy: bool = True
+    # Globs from the repository root. A push that changes none of them does not deploy.
+    watch_paths: list[Annotated[str, Field(pattern=r"^[^/\s][^\x00\n]*$", max_length=200)]] = Field(
+        default=[], max_length=50
+    )
     build_strategy: Literal["dockerfile", "static"] = "dockerfile"
     build_context: RelativePath = "."
     dockerfile_path: RelativePath = "Dockerfile"  # relative to the build context
@@ -132,6 +136,11 @@ class EnvironmentOut(BaseModel):
     id: UUID
     name: str
     applications: list[AppSummary]
+    previews_enabled: bool
+    preview_of: UUID | None
+    preview_repository: str | None
+    preview_number: int | None
+    expires_at: datetime | None
 
 
 class ProjectIn(BaseModel):
@@ -149,6 +158,10 @@ class ProjectOut(ProjectIn):
 
 class EnvironmentIn(BaseModel):
     name: Name
+
+
+class EnvironmentUpdate(BaseModel):
+    previews_enabled: bool
 
 
 class VariableIn(BaseModel):

@@ -10,8 +10,6 @@ from autodeploy.core.db import Db, get_or_404
 from autodeploy.core.errors import AppError, NotFoundError, UpstreamError
 from autodeploy.core.jobs import enqueue, run_and_wait
 from autodeploy.identity.auth import current_user
-from autodeploy.identity.settings import load_settings
-from autodeploy.networking.service import add_domain
 from autodeploy.projects import service
 from autodeploy.projects.models import Environment, Project
 from autodeploy.projects.schemas import (
@@ -19,6 +17,7 @@ from autodeploy.projects.schemas import (
     AppOut,
     EnvironmentIn,
     EnvironmentOut,
+    EnvironmentUpdate,
     ProjectIn,
     ProjectOut,
     VariableImport,
@@ -67,6 +66,12 @@ async def create_environment(project_id: UUID, body: EnvironmentIn, db: Db) -> E
     return EnvironmentOut.model_validate(await service.create_environment(db, project, body.name))
 
 
+@router.patch("/environments/{environment_id}", tags=["environments"], status_code=204)
+async def update_environment(environment_id: UUID, body: EnvironmentUpdate, db: Db) -> None:
+    environment = await get_or_404(db, Environment, environment_id)
+    await service.update_environment(db, environment, body.previews_enabled)
+
+
 @router.delete("/environments/{environment_id}", tags=["environments"], status_code=204)
 async def delete_environment(environment_id: UUID, db: Db) -> None:
     await service.delete_environment(db, await get_or_404(db, Environment, environment_id))
@@ -75,10 +80,7 @@ async def delete_environment(environment_id: UUID, db: Db) -> None:
 @router.post("/environments/{environment_id}/applications", tags=["applications"], status_code=201)
 async def create_application(environment_id: UUID, body: AppCreate, db: Db) -> AppOut:
     environment = await get_or_404(db, Environment, environment_id)
-    application = await service.create_application(db, environment, body)
-    if application.port and (await load_settings(db)).apps_domain:
-        await add_domain(db, application, None, https=True)
-    return AppOut.model_validate(application)
+    return AppOut.model_validate(await service.create_application(db, environment, body))
 
 
 @router.get("/applications/{application_id}", tags=["applications"])

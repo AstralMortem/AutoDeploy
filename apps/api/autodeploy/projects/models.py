@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -24,6 +25,13 @@ class Environment(Entity):
 
     project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(40))
+    # Pull requests get a copy of this environment. At most one per project.
+    previews_enabled: Mapped[bool] = mapped_column(default=False)
+    # Set on such a copy. RESTRICT: previews go before their template does.
+    preview_of: Mapped[UUID | None] = mapped_column(ForeignKey("environments.id", ondelete="RESTRICT"))
+    preview_repository: Mapped[str | None] = mapped_column(String(200))
+    preview_number: Mapped[int | None]
+    expires_at: Mapped[datetime | None]  # in the past: being deleted
     project: Mapped[Project] = relationship(back_populates="environments", lazy="joined")
     applications: Mapped[list[Application]] = relationship(
         back_populates="environment", order_by="Application.name", passive_deletes=True
@@ -51,6 +59,7 @@ class Application(Entity):
     git_url: Mapped[str | None] = mapped_column(String(300))
     branch: Mapped[str | None] = mapped_column(String(250))
     auto_deploy: Mapped[bool] = mapped_column(default=True)
+    watch_paths: Mapped[list[Any]] = mapped_column(default=list)  # empty: every push deploys
 
     build_strategy: Mapped[str] = mapped_column(String(16), default="dockerfile")  # dockerfile | static
     build_context: Mapped[str] = mapped_column(String(200), default=".")

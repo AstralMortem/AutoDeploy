@@ -1,3 +1,4 @@
+import asyncio
 import secrets
 from uuid import UUID
 
@@ -5,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autodeploy.core.crypto import decrypt, encrypt
+from autodeploy.core.db import session_scope
 from autodeploy.core.errors import AppError, ConflictError
 from autodeploy.core.jobs import enqueue
 from autodeploy.identity.settings import load
@@ -79,6 +81,21 @@ async def link(
     session.add(row)
     await session.flush()
     return row
+
+
+async def wait_for_resources(application_id: UUID, seconds: float = 60) -> None:
+    """Resources created together with the application may need a moment."""
+    query = (
+        select(Resource.id)
+        .join(Resource.links)
+        .where(ResourceLink.application_id == application_id, Resource.status == "provisioning")
+        .limit(1)
+    )
+    for _ in range(int(seconds)):
+        async with session_scope() as session:
+            if await session.scalar(query) is None:
+                return
+        await asyncio.sleep(1)
 
 
 async def linked_variables(session: AsyncSession, application_id: UUID) -> dict[str, str]:

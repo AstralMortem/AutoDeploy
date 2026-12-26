@@ -133,6 +133,23 @@ def _extract(event: str, payload: dict[str, Any]) -> dict[str, Any] | None:
                 "commit": payload["after"],
                 "message": commit.get("message", "")[:500],
                 "author": payload["sender"]["login"],
+                "files": _changed_files(payload),
+            }
+        case "pull_request" if payload["action"] in ("opened", "reopened", "synchronize", "closed"):
+            pull = payload["pull_request"]
+            repository = payload["repository"]["full_name"]
+            # A fork's code would run with this project's variables. Its repository is null once deleted.
+            if (pull["head"]["repo"] or {}).get("full_name") != repository:
+                return None
+            return {
+                "action": payload["action"],
+                "repository": repository,
+                "number": payload["number"],
+                "base": pull["base"]["ref"],
+                "branch": pull["head"]["ref"],
+                "commit": pull["head"]["sha"],
+                "title": pull["title"][:500],
+                "author": payload["sender"]["login"],
             }
         case "installation":
             installation = payload["installation"]
@@ -148,6 +165,15 @@ def _extract(event: str, payload: dict[str, Any]) -> dict[str, Any] | None:
                 "new": payload["repository"]["full_name"],
             }
     return None
+
+
+def _changed_files(payload: dict[str, Any]) -> list[str] | None:
+    """None when GitHub does not say: new or force-pushed branches, and very large pushes."""
+    commits = payload.get("commits") or []
+    if payload.get("created") or payload.get("forced") or not 0 < len(commits) < 1000:
+        return None
+    files = {name for commit in commits for kind in ("added", "removed", "modified") for name in commit[kind]}
+    return sorted(files) if len(files) <= 3000 else None
 
 
 async def apply_installation(session: AsyncSession, action: str, key: int, account: str) -> str:

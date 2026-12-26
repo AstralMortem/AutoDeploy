@@ -104,6 +104,19 @@ watch(() => state.value.source === 'github' && state.value.repository, async (re
         label="Deploy on push"
         description="Every push to this branch starts a deployment."
       />
+      <UFormField
+        v-if="state.auto_deploy"
+        label="Only when these paths change"
+        name="watch_paths"
+        help="For monorepos. Globs from the repository root, such as apps/api/**. Empty: every push deploys."
+      >
+        <UInputTags
+          v-model="state.watch_paths"
+          placeholder="apps/api/**"
+          add-on-blur
+          class="w-full font-mono"
+        />
+      </UFormField>
     </template>
 
     <div

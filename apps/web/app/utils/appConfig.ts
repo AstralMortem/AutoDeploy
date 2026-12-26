@@ -8,6 +8,7 @@ export const defaultAppConfig = (): AppConfig => ({
   git_url: null,
   branch: null,
   auto_deploy: true,
+  watch_paths: [],
   build_strategy: 'dockerfile',
   build_context: '.',
   dockerfile_path: 'Dockerfile',
