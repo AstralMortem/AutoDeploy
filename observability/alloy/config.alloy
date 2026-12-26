@@ -1,0 +1,249 @@
+// The only collector:
+//   1. stdout of applications           -> Loki
+//   2. /metrics of applications         -> Prometheus
+//      CPU, memory, network, disk       -> Prometheus (all containers, through cAdvisor)
+//   3. OTLP traces / metrics / logs     -> Tempo / Prometheus / Loki
+//   4. profiles                         -> Pyroscope
+//
+// Applications are the containers with an autodeploy.app_id label; the worker sets these labels.
+
+// ---------------------------------------------------------------- discovery
+
+discovery.docker "containers" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "30s"
+}
+
+discovery.relabel "applications" {
+	targets = discovery.docker.containers.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_autodeploy_app_id"]
+		regex         = "(.+)"
+		target_label  = "app_id"
+	}
+
+	rule {
+		source_labels = ["app_id"]
+		regex         = ".+"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_autodeploy_service"]
+		target_label  = "service"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_autodeploy_environment"]
+		target_label  = "env"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_autodeploy_project"]
+		target_label  = "project"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/?(.*)"
+		target_label  = "container"
+	}
+}
+
+// ---------------------------------------------------------------- logs
+
+loki.source.docker "applications" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.applications.output
+	forward_to = [loki.process.applications.receiver]
+}
+
+// trace_id and span_id have too many values for labels, so they become structured metadata.
+loki.process "applications" {
+	forward_to = [loki.write.default.receiver]
+
+	stage.json {
+		expressions = {
+			level    = "level",
+			trace_id = "trace_id",
+			span_id  = "span_id",
+		}
+	}
+
+	stage.labels {
+		values = {
+			level = "",
+		}
+	}
+
+	stage.structured_metadata {
+		values = {
+			trace_id = "",
+			span_id  = "",
+		}
+	}
+}
+
+loki.write "default" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}
+
+// ---------------------------------------------------------------- metrics
+
+discovery.relabel "metrics" {
+	targets = discovery.relabel.applications.output
+
+	rule {
+		source_labels = ["__meta_docker_container_label_autodeploy_metrics_port"]
+		regex         = ".+"
+		action        = "keep"
+	}
+
+	// Discovery yields one target per exposed port; the same address is scraped once.
+	rule {
+		source_labels = ["__meta_docker_network_ip", "__meta_docker_container_label_autodeploy_metrics_port"]
+		separator     = ":"
+		target_label  = "__address__"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_autodeploy_metrics_path"]
+		regex         = "(.+)"
+		target_label  = "__metrics_path__"
+	}
+
+	rule {
+		source_labels = ["service"]
+		target_label  = "job"
+	}
+}
+
+prometheus.scrape "applications" {
+	targets         = discovery.relabel.metrics.output
+	forward_to      = [prometheus.remote_write.default.receiver]
+	scrape_interval = "15s"
+}
+
+prometheus.exporter.cadvisor "containers" {
+	docker_only                  = true
+	store_container_labels       = false
+	allowlisted_container_labels = [
+		"autodeploy.service",
+		"autodeploy.environment",
+		"com.docker.compose.service",
+	]
+	enabled_metrics = ["cpu", "memory", "network", "diskIO"]
+}
+
+prometheus.scrape "cadvisor" {
+	targets         = prometheus.exporter.cadvisor.containers.targets
+	forward_to      = [prometheus.relabel.cadvisor.receiver]
+	job_name        = "cadvisor"
+	scrape_interval = "15s"
+}
+
+// The same service and env as in logs and traces. Containers of the platform have their compose name.
+prometheus.relabel "cadvisor" {
+	forward_to = [prometheus.remote_write.default.receiver]
+
+	rule {
+		source_labels = ["container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+
+	rule {
+		source_labels = ["container_label_autodeploy_service"]
+		regex         = "(.+)"
+		target_label  = "service"
+	}
+
+	rule {
+		source_labels = ["container_label_autodeploy_environment"]
+		target_label  = "env"
+	}
+
+	rule {
+		regex  = "container_label_.*"
+		action = "labeldrop"
+	}
+}
+
+prometheus.remote_write "default" {
+	endpoint {
+		url = "http://prometheus:9090/api/v1/write"
+	}
+}
+
+// ---------------------------------------------------------------- OTLP
+
+otelcol.receiver.otlp "default" {
+	grpc {
+		endpoint = "0.0.0.0:4317"
+	}
+
+	http {
+		endpoint = "0.0.0.0:4318"
+	}
+
+	output {
+		traces  = [otelcol.exporter.otlp.tempo.input]
+		metrics = [otelcol.processor.transform.names.input]
+		logs    = [otelcol.exporter.otlphttp.loki.input]
+	}
+}
+
+otelcol.exporter.otlp "tempo" {
+	client {
+		endpoint = "tempo:4317"
+
+		tls {
+			insecure = true
+		}
+	}
+}
+
+otelcol.processor.transform "names" {
+	error_mode = "ignore"
+
+	metric_statements {
+		context    = "datapoint"
+		statements = [
+			`set(attributes["service"], resource.attributes["service.name"])`,
+			`set(attributes["env"], resource.attributes["deployment.environment"])`,
+		]
+	}
+
+	output {
+		metrics = [otelcol.exporter.prometheus.default.input]
+	}
+}
+
+otelcol.exporter.prometheus "default" {
+	forward_to = [prometheus.remote_write.default.receiver]
+}
+
+otelcol.exporter.otlphttp "loki" {
+	client {
+		endpoint = "http://loki:3100/otlp"
+	}
+}
+
+// ---------------------------------------------------------------- profiles
+
+// The Pyroscope SDK pushes to http://alloy:4040.
+pyroscope.receive_http "applications" {
+	http {
+		listen_address = "0.0.0.0"
+		listen_port    = 4040
+	}
+	forward_to = [pyroscope.write.default.receiver]
+}
+
+pyroscope.write "default" {
+	endpoint {
+		url = "http://pyroscope:4040"
+	}
+}

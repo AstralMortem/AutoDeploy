@@ -1,0 +1,12 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+# Structured JSON logging with trace correlation.
+structlog==25.1.0
+# Prometheus metrics: exposes /metrics for Alloy to scrape (pull model).
+prometheus-fastapi-instrumentator==7.0.0
+# OpenTelemetry — traces only. The distro pulls the API/SDK + the CLI wrapper
+# (opentelemetry-instrument) used to auto-instrument FastAPI and to make the
+# active trace_id/span_id available to structlog.
+opentelemetry-distro==0.50b0
+opentelemetry-exporter-otlp-proto-grpc==1.29.0
+opentelemetry-instrumentation-fastapi==0.50b0

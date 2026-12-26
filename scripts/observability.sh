@@ -1,38 +1,32 @@
 #!/usr/bin/env bash
-# Start or stop the observability stack, from a checkout of the observability repository.
+# Start or stop the observability stack (observability/docker-compose.yml).
 #
-#   sudo ./scripts/observability.sh up [service...]   # default: grafana, alloy, node-exporter + dependencies
-#   sudo ./scripts/observability.sh up all            # also GlitchTip and the Telegram bot
-#   sudo ./scripts/observability.sh down              # data is kept
+#   sudo ./scripts/observability.sh up [service...]   # default: everything that platform.env turns on
+#   sudo ./scripts/observability.sh down              # data is kept; --volumes deletes it
 #
-# Settings: AUTODEPLOY_ENV=/opt/autodeploy/platform.env. That file names the checkout in OBSERVABILITY_SRC.
+# Settings: docs/observability.md. Edit platform.env and run "up" again to apply them.
 set -euo pipefail
-
-ENV_FILE=${AUTODEPLOY_ENV:-/opt/autodeploy/platform.env}
-PROJECT=autodeploy-observability
-die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
-value() { sed -n "s/^$1=//p" "$ENV_FILE"; }
-
+. "$(dirname "$0")/lib.sh"
 [[ -r $ENV_FILE ]] || die "cannot read $ENV_FILE"
-REPO=$(value OBSERVABILITY_SRC)
-OURS=$(value AUTODEPLOY_SOURCE)/observability/docker-compose.override.yml
-[[ -f $REPO/.build/docker-compose.yml ]] || die "OBSERVABILITY_SRC in $ENV_FILE is not a checkout of the observability repository"
+STACK=$(value AUTODEPLOY_SOURCE)/observability
+PROJECT=autodeploy-observability
 
 # Its containers have fixed names, so only one such stack fits on a server.
 owner=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' obs-alloy 2>/dev/null || true)
 [[ -z $owner || $owner == "$PROJECT" ]] || die "another observability stack ($owner) runs on this server. Stop it first"
 
-compose() {
-  docker compose --project-name "$PROJECT" --project-directory "$REPO" --env-file "$ENV_FILE" \
-    -f "$REPO/.build/docker-compose.yml" -f "$OURS" "$@"
-}
+stack() { docker compose --project-directory "$STACK" --env-file "$ENV_FILE" "$@"; }
 
 case ${1:-} in
   up)
     shift
-    [[ $# -gt 0 ]] || set -- grafana alloy node-exporter
-    [[ $1 != all ]] || set --
-    compose up -d --wait --wait-timeout 180 "$@" ;;
-  down) shift; compose down "$@" ;;
-  *) die "usage: $0 up [service...|all] | down [--volumes]" ;;
+    # The containers read these files only when they start. Grafana reloads dashboards by itself.
+    CONFIG_HASH=$(cd "$STACK" && find . -type f -not -path './examples/*' -not -path './grafana/dashboards/*' -print0 |
+      sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)
+    COMPOSE_PROFILES=$(value COMPOSE_PROFILES)
+    [[ ! $(value TELEGRAM_BOT_TOKEN) =~ ^[0-9]+: ]] || COMPOSE_PROFILES+=,telegram
+    export CONFIG_HASH COMPOSE_PROFILES
+    stack up -d --wait --wait-timeout 180 "$@" ;;
+  down) shift; COMPOSE_PROFILES='*' stack down "$@" ;;
+  *) die "usage: $0 up [service...] | down [--volumes]" ;;
 esac

@@ -41,7 +41,7 @@ flowchart TB
 | `ad-edge` | Traefik, api, worker | panel routing |
 | `ad-services` (internal) | shared Postgres, Redis, RabbitMQ, worker | provisioning |
 | `ad-env-<id>` | one environment's apps, plus Traefik, Alloy and the shared services | app traffic, isolated per environment |
-| `ad-observability` | observability stack, api | telemetry queries; Grafana also joins `ad-edge` |
+| `ad-observability` | observability stack, api | telemetry queries; Grafana and GlitchTip also join `ad-edge` |
 
 Only Traefik publishes public ports. The worker re-attaches Traefik, Alloy and the shared services to
 environment networks every 30 s, because recreating a compose container drops those attachments.
@@ -204,7 +204,7 @@ How to do it: [operations.md](operations.md).
 | Profile | Runs | Planned minimum |
 |---|---|---|
 | minimal | Traefik, platform Postgres, api, worker | 1 vCPU, 1 GB |
-| standard | + shared Postgres / Redis / RabbitMQ, observability core | 2 vCPU, 4 GB |
-| full | + GlitchTip, Telegram alert bot | 4 vCPU, 8 GB |
+| standard | + shared Postgres / Redis / RabbitMQ, observability from about 4 GB of memory | 2 vCPU, 4 GB |
+| full | + GlitchTip | 4 vCPU, 8 GB |
 
 Minimums are estimates until measured; app and build memory comes on top.

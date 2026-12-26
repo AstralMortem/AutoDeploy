@@ -1,7 +1,7 @@
 # Implementation plan
 
 Revised from the original "Self-Hosted PaaS Platform" plan after inspecting the observability
-repository (commit `4854c51`). This file is the source of truth for scope and progress.
+repository (commit `4854c51`), which phase 12 moved into this one. This file is the source of truth for scope and progress.
 
 ## Goal
 
@@ -10,8 +10,7 @@ Postgres + Redis + RabbitMQ, adds a Celery worker, sets variables, connects a do
 The platform builds, provisions, injects credentials, routes, issues TLS, collects telemetry,
 redeploys on push and rolls back.
 
-Hard rules: single installation (no tenancy), no Kubernetes, Nuxt UI v4 only, reuse the observability
-repo, no builds in the API, no Docker socket outside the worker, no secrets in logs or image layers,
+Hard rules: single installation (no tenancy), no Kubernetes, Nuxt UI v4 only, no builds in the API, no Docker socket outside the worker, no secrets in logs or image layers,
 no destructive cleanup without a dependency check.
 
 ## Progress
@@ -30,6 +29,7 @@ no destructive cleanup without a dependency check.
 | 9 Backups, upgrade, audit, notifications, cleanup | `phase/9-operations` | done (`install.sh` and `upgrade.sh` not yet run on a clean server) |
 | 10 Advanced capabilities | none | deferred until there is real usage |
 | 11 Clean architecture, CQRS in every backend module | `phase/11-clean-architecture` | done (upgrade of a live server not yet tried) |
+| 12 Observability stack in this repository | `phase/12-observability-in-repo` | done (upgrade of a server with existing data not yet tried) |
 
 ## What changed from the original plan, and why
 
@@ -39,7 +39,7 @@ Problems fixed:
    Setup now needs a one-time token printed by `install.sh`.
 2. **`PUSHING` state had no meaning.** One server has no registry; images stay in the local engine.
    State removed. `SUPERSEDED` added, because the original had no state for a replaced deployment.
-3. **Telemetry broke environment isolation.** The observability repo expects every app to join one
+3. **Telemetry broke environment isolation.** The observability repo expected every app to join one
    shared `observability` network, where Loki and Prometheus have no authentication. Alloy joins each
    environment's network instead (see [observability.md](observability.md)).
 4. **Compose apps are a host takeover.** An untrusted compose file can mount `/` or the Docker

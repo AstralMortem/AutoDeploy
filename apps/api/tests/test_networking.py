@@ -117,16 +117,24 @@ async def test_panel_stays_on_ip_until_domain_works(client: httpx.AsyncClient, r
     assert (await client.get(PATH)).text == get_verifier().fingerprint()
 
 
-async def test_grafana_route(
-    client: httpx.AsyncClient, reachable: set[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("setting", "owner"), [("grafana_domain", "grafana"), ("glitchtip_host", "glitchtip")]
+)
+async def test_observability_routes(
+    client: httpx.AsyncClient,
+    reachable: set[str],
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    owner: str,
 ) -> None:
-    monkeypatch.setattr(get_config(), "grafana_domain", "grafana.example.com")
+    monkeypatch.setattr(get_config(), setting, "site.example.com")
     await sync_platform_routes()
-    assert routes("grafana") is None  # never over plain HTTP: it has a login form
-    reachable.add("grafana.example.com")
+    assert routes(owner) is None  # never over plain HTTP: it has a login form
+    reachable.add("site.example.com")
     await sync_platform_routes()
-    config = routes("grafana")
-    assert config and config["routers"]["grafana-0"]["middlewares"] == ["https-redirect@file"]
+    await reconcile_routes()  # keeps it, although no application owns it
+    config = routes(owner)
+    assert config and config["routers"][f"{owner}-0"]["middlewares"] == ["https-redirect@file"]
 
 
 async def test_orphaned_routes_are_removed(client: httpx.AsyncClient) -> None:

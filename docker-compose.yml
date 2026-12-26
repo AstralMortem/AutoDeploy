@@ -13,6 +13,7 @@ x-app: &app
     SECRET_KEY: ${SECRET_KEY:?}
     OBSERVABILITY: ${OBSERVABILITY:-false}
     GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:-}
+    GLITCHTIP_HOST: ${GLITCHTIP_HOST:-}
 
 services:
   traefik:

@@ -63,9 +63,14 @@ steps execute inside its nested, unprivileged sandboxes.
 *Alternatives:* JWT. **Decision:** random token in an HttpOnly cookie, SHA-256 of it in Postgres.
 Revocation is a delete. CSRF: `SameSite=Lax` plus an `Origin` check on every unsafe method.
 
-## 11. Observability is integrated by reference
-**Decision:** run the existing repository's own compose file at a pinned commit, plus one Alloy file and
-one compose override from here. Nothing is copied. See [observability.md](observability.md).
+## 11. The observability stack is part of this repository
+*Alternatives:* reference a checkout of the separate observability repository plus an override (phases 7 to 11).
+**Decision:** its files are copied to `observability/` and fitted to AutoDeploy; the separate repository is not used
+any more. Two repositories had to be cloned and changed together, and most of the other one served setups this
+platform replaces: Coolify, a host nginx, agents on other servers.
+*Trade-off:* changes made in the old repository do not arrive here.
+*Operations:* still its own compose project, with the same volume names, so existing data stays. See
+[observability.md](observability.md).
 
 ## 12. RabbitMQ for queues
 **Decision:** vhosts and users give real isolation and Celery supports it natively.

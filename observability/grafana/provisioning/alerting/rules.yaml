@@ -1,0 +1,379 @@
+apiVersion: 1
+
+# Alert rules. Firing and resolved both go to the notification policy
+# (route it to the `telegram` contact point). Each rule: A = query, C = threshold on A.
+# The bot renders: severity icon + title, `summary` (one line), `description` (details / what to check).
+# Unlike datasources.yaml, alerting files are not env-interpolated: write $labels / $values as-is.
+groups:
+  # ---------------------------------------------------------------- apps
+  - orgId: 1
+    name: apps
+    folder: Alerts
+    interval: 1m
+    rules:
+      - uid: target-down
+        title: Metrics target down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: "min by (job) (up)" }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+        for: 2m
+        noDataState: OK      # a removed container drops its target entirely
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: "💀 {{ $labels.job }} is not answering scrapes"
+          description: >-
+            Prometheus/Alloy could not scrape /metrics of {{ $labels.job }} for 2+ minutes.
+            The container is probably crashed, restarting or hung.
+            Check: docker ps -a, docker logs {{ $labels.job }}.
+
+      - uid: http-5xx-rate
+        title: HTTP 5xx error rate high
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              # OTel-instrumented apps, else prometheus-fastapi-instrumentator apps.
+              # `and ... > 20`: ignore services with under 20 requests in 5m (one 500 out of 2 is not an incident).
+              expr: >-
+                (
+                  100 * sum by (service) (increase(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+                  / sum by (service) (increase(http_server_request_duration_seconds_count[5m]))
+                  and sum by (service) (increase(http_server_request_duration_seconds_count[5m])) > 20
+                )
+                or
+                (
+                  100 * sum by (service) (increase(http_requests_total{status=~"5.*"}[5m]))
+                  / sum by (service) (increase(http_requests_total[5m]))
+                  and sum by (service) (increase(http_requests_total[5m])) > 20
+                )
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [5] } }]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: "💥 {{ $labels.service }}: {{ printf \"%.1f\" $values.A.Value }}% of requests fail with 5xx"
+          description: >-
+            More than 5% of HTTP requests to {{ $labels.service }} returned 5xx over the last 5 minutes.
+            Users are seeing errors. Check the service dashboard (errors by handler),
+            GlitchTip for the exception, and Loki: {service="{{ $labels.service }}", level="error"}.
+
+      - uid: http-latency-high
+        title: HTTP latency high
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                histogram_quantile(0.95, sum by (le, service) (rate(http_server_request_duration_seconds_bucket[5m])))
+                or
+                histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_highr_seconds_bucket[5m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [2] } }]
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: "🐢 {{ $labels.service }}: p95 latency {{ printf \"%.2f\" $values.A.Value }}s (> 2s for 10m)"
+          description: >-
+            5% of requests to {{ $labels.service }} take longer than {{ printf "%.2f" $values.A.Value }}s.
+            Usual causes: slow DB/Oracle procedures, exhausted connection pools, CPU saturation.
+            Check the service dashboard (latency by handler) and slow traces in Tempo.
+
+      - uid: pool-exhausted
+        title: Connection pool nearly exhausted
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                100 * max by (service, pool) (pool_connections{state="in_use"})
+                / max by (service, pool) (pool_connections{state="max"} > 0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [90] } }]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: "🚰 {{ $labels.service }}: {{ $labels.pool }} pool {{ printf \"%.0f\" $values.A.Value }}% in use"
+          description: >-
+            The {{ $labels.pool }} connection pool of {{ $labels.service }} is above 90% for 5 minutes.
+            New requests will queue and time out once it is full. Look for slow queries
+            or leaked connections, or raise the pool size.
+
+      - uid: celery-failures
+        title: Celery tasks failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (service, task) (increase(celery_task_total{state="FAILURE"}[15m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [5] } }]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: "⚙️ {{ $labels.service }}: task {{ $labels.task }} failed {{ printf \"%.0f\" $values.A.Value }}× in 15m"
+          description: >-
+            Celery task {{ $labels.task }} keeps failing. Check GlitchTip for the traceback
+            and Loki: {service="{{ $labels.service }}", level="error"}.
+
+      - uid: oracle-down
+        title: Oracle down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: "min by (service) (oracle_up)" }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+        for: 1m
+        noDataState: OK      # no probe data = app down (see target-down), not Oracle down
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: "🗄️ Oracle unreachable from {{ $labels.service }}"
+          description: >-
+            The health probe of {{ $labels.service }} cannot reach Oracle for 1+ minute.
+            Every endpoint that calls Oracle procedures is failing. Check DB availability,
+            VPN/network to the DB host and credentials.
+
+      - uid: log-errors
+        title: Error log spike
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              queryType: instant
+              expr: 'sum by (service) (count_over_time({service=~".+", level=~"(?i)error|critical|fatal"}[5m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              # Single exceptions already reach Telegram via GlitchTip; this catches floods.
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [20] } }]
+        for: 0s
+        noDataState: OK      # no error lines = fine
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: "📜 {{ $labels.service }}: {{ printf \"%.0f\" $values.A.Value }} error log lines in 5m"
+          description: >-
+            Error/critical log volume of {{ $labels.service }} is above 20 lines per 5 minutes.
+            Open Logs Explorer: {service="{{ $labels.service }}", level=~"error|critical"}.
+
+  # ---------------------------------------------------------------- host / containers
+  - orgId: 1
+    name: infra
+    folder: Alerts
+    interval: 1m
+    rules:
+      - uid: disk-usage-high
+        title: Disk usage high
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                100 * (1 - node_filesystem_avail_bytes{job="node", fstype!~"tmpfs|overlay|squashfs"}
+                / node_filesystem_size_bytes{job="node", fstype!~"tmpfs|overlay|squashfs"})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              # Loki stops accepting logs at 90%.
+              conditions: [{ evaluator: { type: gt, params: [85] } }]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: "💾 Disk {{ $labels.mountpoint }} at {{ printf \"%.0f\" $values.A.Value }}%"
+          description: >-
+            Loki stops ingesting logs at 90% disk usage, and Postgres/Docker fail when the disk is full.
+            Free space: docker system prune, check `du -sh /var/lib/docker/*`, shorten retention.
+
+      - uid: disk-fill-forecast
+        title: Disk will fill within 24h
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 21600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                predict_linear(node_filesystem_avail_bytes{job="node", fstype!~"tmpfs|overlay|squashfs"}[6h], 86400)
+                / 1024 / 1024 / 1024
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [0] } }]
+        for: 30m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: "📈 Disk {{ $labels.mountpoint }} will be full within 24h"
+          description: >-
+            At the growth rate of the last 6 hours the disk runs out of space in under a day.
+            Find what is growing (logs, Docker images/volumes, DB) before the "Disk usage high" alert fires.
+
+      - uid: host-cpu-high
+        title: Host CPU high
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 100 * (1 - avg(rate(node_cpu_seconds_total{job="node", mode="idle"}[5m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [90] } }]
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: "🔥 Host CPU at {{ printf \"%.0f\" $values.A.Value }}% for 10m"
+          description: >-
+            All services on the host slow down. Find the top consumer on the Docker Stats dashboard
+            (CPU by container) or with `docker stats`.
+
+      - uid: host-memory-high
+        title: Host memory high
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 100 * (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [90] } }]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: "🧠 Host memory at {{ printf \"%.0f\" $values.A.Value }}%"
+          description: >-
+            The kernel OOM killer will start killing processes soon. Find the top consumer on the
+            Docker Stats dashboard (memory by container) or with `docker stats`.
+
+      - uid: container-memory-high
+        title: Container near memory limit
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                100 * sum by (name) (container_memory_working_set_bytes{job="integrations/cadvisor", name!=""})
+                / sum by (name) (container_spec_memory_limit_bytes{job="integrations/cadvisor", name!=""} > 0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [90] } }]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: "📦 Container {{ $labels.name }} at {{ printf \"%.0f\" $values.A.Value }}% of its memory limit"
+          description: >-
+            Docker will OOM-kill {{ $labels.name }} when it reaches 100%.
+            Likely a memory leak or a too-low memory limit in the application's settings.

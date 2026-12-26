@@ -6,5 +6,7 @@
 **/.*_cache
 .git
 docs
+observability
+scripts
 *.env
 .local

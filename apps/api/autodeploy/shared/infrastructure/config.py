@@ -32,7 +32,9 @@ class Config(BaseSettings):
     build_timeout_minutes: int = 30
     # The observability stack runs next to the platform (scripts/observability.sh).
     observability: bool = False
+    # Hostnames; empty: not public.
     grafana_domain: str = ""
+    glitchtip_host: str = ""
     docker_socket: str = "/var/run/docker.sock"
     # Name of the worker's own container; empty when it runs directly on the host (tests, development).
     worker_container: str = ""

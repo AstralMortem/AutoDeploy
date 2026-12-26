@@ -14,9 +14,8 @@ confirm "This stops and removes all applications and the platform." UNINSTALL
 
 applications=$(docker ps -aq --filter label=autodeploy.app_id)
 [[ -z $applications ]] || docker rm -f $applications >/dev/null
-if [[ $(value OBSERVABILITY) == true ]]; then
-  AUTODEPLOY_ENV=$ENV_FILE "$here/observability.sh" down "${volumes[@]}" || true  # another stack: not ours to remove
-fi
+# Also when it is turned off by now: it may have run before. Another stack is not ours to remove.
+AUTODEPLOY_ENV=$ENV_FILE "$here/observability.sh" down "${volumes[@]}" || true
 docker rm -f buildx_buildkit_ad-builder0 >/dev/null 2>&1 || true
 # Profiles have to be named to be removed.
 compose --profile services down --remove-orphans "${volumes[@]}"
