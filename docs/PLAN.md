@@ -1,0 +1,90 @@
+# Implementation plan
+
+Revised from the original "Self-Hosted PaaS Platform" plan after inspecting the observability
+repository (commit `4854c51`). This file is the source of truth for scope and progress.
+
+## Goal
+
+A developer installs the platform on one server, connects GitHub, picks a FastAPI repo, ticks
+Postgres + Redis + RabbitMQ, adds a Celery worker, sets variables, connects a domain and deploys.
+The platform builds, provisions, injects credentials, routes, issues TLS, collects telemetry,
+redeploys on push and rolls back.
+
+Hard rules: single installation (no tenancy), no Kubernetes, Nuxt UI v4 only, reuse the observability
+repo, no builds in the API, no Docker socket outside the worker, no secrets in logs or image layers,
+no destructive cleanup without a dependency check.
+
+## Progress
+
+| Phase | Branch | Status |
+|---|---|---|
+| 0 Architecture | `phase/0-architecture` | done |
+| 1 Foundation: auth, setup, settings, compose, install | `phase/1-foundation` | todo |
+| 2 Projects, environments, apps, variables, container deploys | `phase/2-projects-apps` | todo |
+| 3 Shared Postgres / Redis / RabbitMQ | `phase/3-shared-infrastructure` | todo |
+| 4 GitHub App, webhooks | `phase/4-github` | todo |
+| 5 Build engine, rollback | `phase/5-build-engine` | todo |
+| 6 Traefik routing, domains, TLS, Cloudflare | `phase/6-networking` | todo |
+| 7 Observability | `phase/7-observability` | todo |
+| 8 PR previews, monorepos, Checks API | `phase/8-advanced-github` | todo |
+| 9 Backups, upgrade, audit, notifications, cleanup | `phase/9-operations` | todo |
+| 10 Advanced capabilities | none | deferred until there is real usage |
+
+## What changed from the original plan, and why
+
+Problems fixed:
+
+1. **First-run hijack.** An open admin setup screen belongs to whoever reaches the port first.
+   Setup now needs a one-time token printed by `install.sh`.
+2. **`PUSHING` state had no meaning.** One server has no registry; images stay in the local engine.
+   State removed. `SUPERSEDED` added, because the original had no state for a replaced deployment.
+3. **Telemetry broke environment isolation.** The observability repo expects every app to join one
+   shared `observability` network, where Loki and Prometheus have no authentication. Alloy joins each
+   environment's network instead (see [observability.md](observability.md)).
+4. **Compose apps are a host takeover.** An untrusted compose file can mount `/` or the Docker
+   socket. Deferred to phase 10; multi-container systems are several apps in one environment.
+5. **Fork pull requests.** Building one with real secrets leaks them. Previews are only built for
+   branches of the same repository.
+6. **Rollback ignored variables.** Each deployment keeps an encrypted snapshot of its user
+   variables. Resource credentials are always resolved live, so rotation does not break rollback.
+7. **Traefik's Docker provider needs the Docker socket.** Traefik reads files written by the worker.
+
+Simplified:
+
+| Original | Now | Reason |
+|---|---|---|
+| Celery + platform Redis + scheduler | Postgres job table, one worker process | jobs survive restarts, cancellation and per-app locking are plain SQL, two fewer processes |
+| Web container (Nuxt server) | static SPA served by the API | one fewer container and no Node at runtime |
+| Four layers in every module | `models / service / router / jobs`, adapters behind small classes | see ADR-3 |
+| `packages/*` | none | nothing is shared between two deployables |
+| Pinia, TanStack Query | Nuxt built-ins (`useState`, `useFetch`) | nothing left for them to do |
+| Remote-server abstraction | one `DockerEngine` class | the class is the seam; no second implementation yet |
+
+Deferred (phase 10): compose apps, buildpacks, scheduled jobs, remote servers, S3 backup targets,
+extra database providers, email/Telegram/Discord/Slack channels beyond a generic webhook,
+Cloudflare Tunnel.
+
+## Phases
+
+Each phase ends with passing tests and an `--no-ff` merge into `main`.
+
+1. **Foundation** - FastAPI app, Alembic, argon2 passwords, DB sessions, setup token, users and roles,
+   settings, job queue and worker, health, Nuxt shell, compose file, `install.sh`.
+2. **Projects and apps** - CRUD, encrypted variables with bulk `.env` import, Docker adapter,
+   deployment state machine for prebuilt images, health checks, start/stop/restart, live log stream.
+3. **Shared infrastructure** - providers for Postgres (role + database), Redis (ACL user + key prefix),
+   RabbitMQ (vhost + user); links inject variables; rotation; delete blocked while linked.
+4. **GitHub** - App manifest flow, installation tokens, repositories, branches, commits, signed and
+   idempotent webhooks, auto-deploy on push, deployment statuses.
+5. **Build engine** - isolated BuildKit builder with limits, Dockerfile and static strategies, build
+   args and build secrets, timeouts, cancellation, rollback, image retention.
+6. **Networking** - Traefik file routes, generated and custom domains, DNS check, HTTPS, Cloudflare DNS.
+7. **Observability** - Alloy extension, OTel variables, deployment labels, logs/metrics/traces UI.
+8. **Advanced GitHub** - PR previews with own resources and expiry, watch paths, Checks API.
+9. **Operations** - backup/restore with key, schedule and retention, upgrade, audit log, events,
+   disk/health/certificate alerts, cleanup.
+
+## Acceptance scenario
+
+Install, create admin, connect GitHub, deploy a FastAPI repo with Postgres, Redis and a Celery
+worker, check health, credentials, logs, metrics and traces, push a commit, see the redeploy, roll back.
