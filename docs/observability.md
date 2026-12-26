@@ -15,9 +15,9 @@ so the platform keeps working when it does not. It came from the repository `Ast
 | Tempo | traces, and metrics made from them | 7 days |
 | Pyroscope | CPU profiles | 7 days |
 | node-exporter | disk, CPU and memory of the server | |
-| Grafana | dashboards and alert rules | |
-| GlitchTip (optional) | errors, for those who want more than [the panel's own](#errors) | |
-| Telegram bot (optional) | Grafana and GlitchTip alerts in a chat, status on request | |
+| Telegram bot (optional) | answers with the status of the server in a chat; [alerts](#alerts) do not need it | |
+
+Dashboards, alert rules and errors are part of the panel itself.
 
 ```mermaid
 flowchart LR
@@ -28,43 +28,29 @@ flowchart LR
   A -.->|stdout| AL
   AL -.->|scrape /metrics| A
   AL --> L[Loki] & P[Prometheus] & T[Tempo] & Y[Pyroscope]
-  API[api] --> L & P & T
-  G[Grafana] --> L & P & T & Y
+  API[api, worker] --> L & P & T
 ```
 
 ## Turn it on
 
-A new installation with PROFILE `standard` starts it when the server has about 4 GB of memory; `full` always
-does, with GlitchTip. An upgrade never adds it to a server that ran without it.
+A new installation with PROFILE `standard` starts it when the server has about 4 GB of memory, or asks when there
+is a terminal; `full` always does. An upgrade never adds it to a server that ran without it.
 
 Everything is set in `platform.env`. After an edit run `sudo ./scripts/install.sh` again.
 
 | Setting | Meaning |
 |---|---|
 | `OBSERVABILITY` | `true` or `false`. Turning it off does not stop it: run `scripts/observability.sh down` |
-| `GRAFANA` | `false` stops Grafana and frees its memory; its data stays. [Dashboards](#dashboards-in-the-panel) and [alerts](#alerts) in the panel work without it |
-| `GRAFANA_DOMAIN` | public hostname, for example `grafana.example.com`. Point its DNS at the server; Traefik adds HTTPS |
-| `GRAFANA_ADMIN_PASSWORD` | generated; the user is `admin`. Only read on the first start |
-| `COMPOSE_PROFILES` | add `,glitchtip` for GlitchTip. [Errors in the panel](#errors) work without it |
-| `GLITCHTIP_HOST` | public hostname of GlitchTip. Without it applications cannot reach it |
-| `GLITCHTIP_ADMIN_EMAIL`, `GLITCHTIP_ADMIN_PASSWORD` | its only account, created on the first start |
-| `GLITCHTIP_EMAIL_URL`, `GLITCHTIP_FROM_EMAIL` | for alerts by e-mail |
 | `TELEGRAM_BOT_TOKEN` | from @BotFather. Setting it starts the bot |
-| `TELEGRAM_CHAT_ID`, `TELEGRAM_ALLOWED_USER_IDS` | send `/start` to the bot: it answers with both ids |
+| `TELEGRAM_ALLOWED_USER_IDS` | who may ask it, separated by commas. Send `/start` to the bot: it answers with your id |
 | `PROMETHEUS_RETENTION`, `PROMETHEUS_RETENTION_SIZE`, `PYROSCOPE_RETENTION` | Loki and Tempo have theirs in their own files |
 | `<SERVICE>_MEMORY_LIMIT`, `<SERVICE>_GOMEMLIMIT` | see `observability/docker-compose.yml` |
 
-Without a domain Grafana is on `127.0.0.1:3003` and GlitchTip on `127.0.0.1:3004` of the server:
-`ssh -L 3003:127.0.0.1:3003 <server>`.
-
 Applications deployed before the stack was added get their `OTEL_*` variables with their next deployment.
-
-[Alerts of the panel](#alerts) need none of the following. To get alerts from Grafana in Telegram, choose the contact point `telegram` once in Grafana under **Alerting > Notification
-policies**. In GlitchTip, add the webhook `http://telegram-bot:8080/glitchtip` to a project's alerts.
 
 ## Dashboards in the panel
 
-**Monitoring** shows dashboards without Grafana. Four come with AutoDeploy: Applications, Containers, Logs and
+Four dashboards under **Monitoring** come with AutoDeploy: Applications, Containers, Logs and
 Monitoring stack. They cannot be changed, because an upgrade may replace them; **Duplicate** makes a copy that can.
 
 Everybody who can sign in sees every dashboard, so also the logs of every project. Only administrators can edit:
@@ -106,9 +92,6 @@ unhealthy services, certificates, failed deployments and backups, new errors.
   are sent. What ended meanwhile, and single events such as a failed deployment, are only in **Activity**.
 - Messages can repeat while an alert is open, and tell when it is gone.
 
-Grafana keeps its own rules. If you connected its contact point `telegram`, the same problem can now be reported
-twice: disconnect that contact point, or set `GRAFANA=false`.
-
 ## What an application gets
 
 | Signal | What to do |
@@ -116,12 +99,12 @@ twice: disconnect that contact point, or set `GRAFANA=false`.
 | Logs, container CPU and memory | nothing. One JSON object per line with `level`, `trace_id` and `span_id` makes them filterable |
 | Traces | use an OpenTelemetry SDK, for example start with `opentelemetry-instrument`. `OTEL_*` is set already |
 | Metrics | serve Prometheus metrics and enter the port under **Settings > Metrics port** |
-| Profiles | Pyroscope SDK with the address `http://alloy:4040` |
+| Profiles | Pyroscope SDK with the address `http://alloy:4040`. [Look at them](#profiles) in Pyroscope itself |
 | Errors | use a Sentry SDK, started without a DSN: `SENTRY_DSN` is set already. See [Errors](#errors) |
 
 `observability/examples/fastapi-demo` does the first three; deploy it from this repository with that build
 context and metrics port 8000. The skill `configure-observability-logging` in `.claude/skills` applies the same to
-an existing Python service, and `build-service-dashboard` makes a dashboard for it.
+an existing Python service.
 
 Labels are `service` (`<project>-<app>`), `env`, `project`, `app_id`, `container` and `level`. Anything with many
 values, such as trace ids, is structured metadata. The deployment and commit are attributes of the traces.
@@ -147,7 +130,21 @@ event. At most 300 events a minute are accepted from one application. Only error
 no transactions, sessions, replays, attachments or source maps. The trace is shown when the SDK uses the trace id of
 OpenTelemetry.
 
-GlitchTip stays available for those who use it: set its DSN as `SENTRY_DSN`.
+## Profiles
+
+The panel does not show them. Pyroscope has pages of its own, but no login, so they are only on `127.0.0.1:4040` of
+the server: `ssh -L 4040:127.0.0.1:4040 <server>`, then <http://localhost:4040>. `PYROSCOPE_PORT` changes the port.
+
+## Grafana and GlitchTip
+
+Earlier versions ran them; the panel does their work now. An upgrade removes their containers and public addresses, and:
+
+- **keeps their data.** The installer prints the command that deletes it.
+- **does not take over** your own Grafana dashboards, alert rules and contact points, nor errors in GlitchTip. Add a channel under
+  **Alerts > Configuration**, or nobody is told when something breaks.
+- An application with GlitchTip's DSN as its own `SENTRY_DSN` variable reports to nobody: delete the variable and
+  deploy again.
+- Lines in `platform.env` that start with `GRAFANA` or `GLITCHTIP`, and `TELEGRAM_CHAT_ID`, do nothing and can be deleted.
 
 ## Isolation
 
@@ -159,9 +156,7 @@ GlitchTip stays available for those who use it: set its DSN as `SENTRY_DSN`.
 
 ## Change it
 
-- **Grafana dashboards** (separate from those in the panel): export the JSON from Grafana into `observability/grafana/dashboards/shared/` or
-  `apps/<name>/`. It loads within 30 seconds. An edit made only in Grafana is lost with the next change of the file.
-- **Anything else** in `observability/`: `sudo ./scripts/observability.sh up` recreates the containers when a file changed.
+- After a change in `observability/`, `sudo ./scripts/observability.sh up` recreates the containers.
 - `make observability` checks every configuration with the images that run it.
 
 ## When something is missing
@@ -169,7 +164,7 @@ GlitchTip stays available for those who use it: set its DSN as `SENTRY_DSN`.
 | Problem | Look at |
 |---|---|
 | Any signal | `docker logs obs-alloy`; dashboard **Monitoring stack** |
-| No logs | does the application write to stdout? In Grafana: `{service="<project>-<app>"}` |
-| No metrics | is the metrics port set, and does the application listen on `0.0.0.0`? In Grafana: `up{service="..."}` |
+| No logs | does the application write to stdout? In a panel of a dashboard: `{service="<project>-<app>"}` |
+| No metrics | is the metrics port set, and does the application listen on `0.0.0.0`? In a panel of a dashboard: `up{service="..."}` |
 | No traces | deployed since the stack was added? Traces appear after about 30 seconds |
 | Alloy UI | `docker run --rm --network ad-observability -p 127.0.0.1:12345:12345 alpine/socat TCP-LISTEN:12345,fork TCP:alloy-ui:12345` |

@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import type { MetricRow, ObservabilityStatus } from '~/utils/types'
+import type { MetricRow } from '~/utils/types'
 
 const props = defineProps<{ appId: string }>()
 const hours = ref(1)
-const { data: status } = useNuxtData<ObservabilityStatus>('observability')
 const { data, refresh, error } = await useApi<MetricRow[]>(`/applications/${props.appId}/telemetry/metrics`, { query: { hours } })
 usePolling(refresh, 30_000)
 
@@ -30,15 +29,6 @@ const hasData = (chart: typeof charts[number]) => rows.value.some(row => row[cha
 <template>
   <div class="space-y-4">
     <div class="flex justify-end gap-2">
-      <UButton
-        v-if="status?.grafana_url"
-        :to="status.grafana_url"
-        target="_blank"
-        color="neutral"
-        variant="soft"
-        trailing-icon="i-lucide-external-link"
-        label="Grafana"
-      />
       <USelect
         v-model="hours"
         :items="ranges"

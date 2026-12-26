@@ -40,7 +40,7 @@ AutoDeploy builds it, runs it in Docker, gives it a domain with HTTPS and deploy
 | `panel.example.com` | A | `203.0.113.10` | the AutoDeploy panel |
 | `*.apps.example.com` | A | `203.0.113.10` | your applications |
 
-**Step 2. Run the installer.** It installs Docker if it is missing, and is safe to run again.
+**Step 2. Run the installer.** It installs Docker if it is missing, asks two questions, and is safe to run again.
 
 ```bash
 git clone https://github.com/AstralMortem/AutoDeploy.git
@@ -175,6 +175,7 @@ Needs Docker, [uv](https://docs.astral.sh/uv/), Node.js 24 and pnpm 12.
 (cd apps/web && pnpm install)
 make -j check       # backend: tests, formatting, types, module boundaries. Starts its own test databases in Docker
 make observability  # configuration of the observability stack
+make scripts        # the scripts in scripts/
 make -j web-check   # frontend: lint and types
 make migration m="add things"   # after changing a database model
 ```
@@ -186,4 +187,4 @@ To see a change in the panel, run the `docker compose` command from [section 4](
 | `apps/api` | API and worker: Python, FastAPI, SQLAlchemy |
 | `apps/web` | Panel: Nuxt 4, Nuxt UI |
 | `scripts` | install, upgrade, backup, restore, uninstall |
-| `observability` | Grafana, Loki, Prometheus, Tempo and Alloy: configuration and dashboards |
+| `observability` | Loki, Prometheus, Tempo, Pyroscope and Alloy: configuration |

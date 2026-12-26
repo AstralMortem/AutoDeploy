@@ -26,7 +26,7 @@ flowchart TB
   W --> S[(shared Postgres, Redis, RabbitMQ)]
   T --> A1[app containers]
   A1 --> S
-  AL[Alloy] --> OBS[Loki, Prometheus, Tempo, Grafana]
+  AL[Alloy] --> OBS[Loki, Prometheus, Tempo, Pyroscope]
   A1 -->|OTLP| AL
   API -->|queries| OBS
 ```
@@ -41,7 +41,7 @@ flowchart TB
 | `ad-edge` | Traefik, api, worker | panel routing |
 | `ad-services` (internal) | shared Postgres, Redis, RabbitMQ, worker | provisioning |
 | `ad-env-<id>` | one environment's apps, plus Traefik, Alloy and the shared services | app traffic, isolated per environment |
-| `ad-observability` | observability stack, api, worker | telemetry queries, alert rules; Grafana and GlitchTip also join `ad-edge` |
+| `ad-observability` | observability stack, api, worker | telemetry queries, alert rules |
 
 Only Traefik publishes public ports. The worker re-attaches Traefik, Alloy and the shared services to
 environment networks every 30 s, because recreating a compose container drops those attachments.
@@ -208,6 +208,6 @@ How to do it: [operations.md](operations.md).
 |---|---|---|
 | minimal | Traefik, platform Postgres, api, worker | 1 vCPU, 1 GB |
 | standard | + shared Postgres / Redis / RabbitMQ, observability from about 4 GB of memory | 2 vCPU, 4 GB |
-| full | + GlitchTip | 4 vCPU, 8 GB |
+| full | the same, with observability whatever the memory | 2 vCPU, 4 GB |
 
 Minimums are estimates until measured; app and build memory comes on top.

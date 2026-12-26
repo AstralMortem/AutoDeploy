@@ -121,26 +121,6 @@ async def test_panel_stays_on_ip_until_domain_works(client: httpx.AsyncClient, r
     assert (await client.get(PATH)).text == get_verifier().fingerprint()
 
 
-@pytest.mark.parametrize(
-    ("setting", "owner"), [("grafana_domain", "grafana"), ("glitchtip_host", "glitchtip")]
-)
-async def test_observability_routes(
-    client: httpx.AsyncClient,
-    reachable: set[str],
-    monkeypatch: pytest.MonkeyPatch,
-    setting: str,
-    owner: str,
-) -> None:
-    monkeypatch.setattr(get_config(), setting, "site.example.com")
-    await sync_platform_routes()
-    assert routes(owner) is None  # never over plain HTTP: it has a login form
-    reachable.add("site.example.com")
-    await sync_platform_routes()
-    await reconcile_routes()  # keeps it, although no application owns it
-    config = routes(owner)
-    assert config and config["routers"][f"{owner}-0"]["middlewares"] == ["https-redirect@file"]
-
-
 async def test_orphaned_routes_are_removed(client: httpx.AsyncClient) -> None:
     orphan = get_config().traefik_dir / "app-gone.yml"
     orphan.write_text("{}")

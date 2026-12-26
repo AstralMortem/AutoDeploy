@@ -57,7 +57,7 @@ async def get(url: str, **params: Any) -> Any:
     return response.json()
 
 
-class GrafanaTelemetry(ITelemetry):
+class StackTelemetry(ITelemetry):
     def __init__(self, *, installed: bool) -> None:
         self._installed = installed
 

@@ -1,7 +1,7 @@
 """Minimal FastAPI demo for the observability stack.
 
 Logging  : structlog emits structured JSON to stdout (collected by Alloy's Docker
-           source). Every line carries the active trace_id / span_id so Grafana
+           source). Every line carries the active trace_id / span_id so the panel
            can pivot from a log to its trace. See ``logging_config.py``.
 Metrics  : prometheus-fastapi-instrumentator exposes a Prometheus /metrics
            endpoint that Alloy scrapes (set the metrics port 8000 in the

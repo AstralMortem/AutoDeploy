@@ -1,27 +1,43 @@
 #!/usr/bin/env bash
 # Install AutoDeploy on Ubuntu or Debian. Safe to run again: existing settings and data are kept.
 #
-#   curl -fsSL https://your-domain.com/install.sh | sudo bash
-#   sudo ./scripts/install.sh                  # from a checkout
+#   sudo ./scripts/install.sh          asks what to install, then shows a link to the panel
+#   sudo ./scripts/install.sh --yes    asks nothing and takes the defaults
+#   curl -fsSL https://your-domain.com/install.sh | sudo AUTODEPLOY_REPO=<git url> bash
 #
-# Settings (environment): AUTODEPLOY_HOME=/opt/autodeploy, AUTODEPLOY_REPO=<git url>,
-#   PROFILE=minimal|standard|full, OBSERVABILITY=true|false, GRAFANA_DOMAIN=<hostname>,
-#   GLITCHTIP_HOST=<hostname>, AUTODEPLOY_REF=main, HTTP_PORT=80, HTTPS_PORT=443
-# They count on the first run. Later, edit platform.env and run this again.
+# Settings, as variables. They count on the first run; later, edit platform.env and run this again.
+#   PROFILE=minimal       the panel only
+#   PROFILE=standard      + shared PostgreSQL, Redis and RabbitMQ; monitoring from 4 GB of memory (default)
+#   PROFILE=full          + monitoring, whatever the memory
+#   OBSERVABILITY=true    monitoring on or off: dashboards, metrics, traces, log history, alert rules
+#   HTTP_PORT=80  HTTPS_PORT=443  AUTODEPLOY_HOME=/opt/autodeploy  AUTODEPLOY_REF=main
 set -euo pipefail
 
-HOME_DIR=${AUTODEPLOY_HOME:-/opt/autodeploy}
-ENV_FILE=$HOME_DIR/platform.env
+here=$(cd "$(dirname "${BASH_SOURCE[0]:-/nonexistent}")" 2>/dev/null && pwd || true)
+if [[ ! -f $here/lib.sh || ! -f $here/../docker-compose.yml ]]; then
+  # Piped from the internet: get the source, and continue with the script in it.
+  [[ $EUID -eq 0 ]] || { echo "error: run as root (sudo)" >&2; exit 1; }
+  source_dir=${AUTODEPLOY_HOME:-/opt/autodeploy}/source
+  if [[ ! -d $source_dir/.git ]]; then
+    [[ -n ${AUTODEPLOY_REPO:-} ]] || { echo "error: set AUTODEPLOY_REPO to the git URL of AutoDeploy" >&2; exit 1; }
+    command -v git >/dev/null || { apt-get update -q && apt-get install -yq git ca-certificates; }
+    echo "Downloading AutoDeploy"
+    git clone -q --branch "${AUTODEPLOY_REF:-main}" "$AUTODEPLOY_REPO" "$source_dir"
+  fi
+  exec bash "$source_dir/scripts/install.sh" "$@"
+fi
+. "$here/lib.sh"
+[[ $# -eq 0 ]] || die "unknown argument $1. See --help"
+SOURCE=$(dirname "$here")
+if [[ -f $ENV_FILE ]]; then new=0; else new=1; fi
+export DEBIAN_FRONTEND=noninteractive
 
-say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
-warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
-die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 random() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
-
 memory_mb() { awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo; }
+gb() { awk -v mb="$1" 'BEGIN {printf "%.1f GB", mb / 1024}'; }
 
 check_system() {
-  [[ $EUID -eq 0 ]] || die "run as root (sudo)"
+  [[ $EUID -eq 0 ]] || die "run as root: sudo $0"
   # shellcheck source=/dev/null
   . /etc/os-release
   case " $ID ${ID_LIKE:-} " in
@@ -33,66 +49,89 @@ check_system() {
   local memory disk
   memory=$(memory_mb)
   disk=$(df -Pm / | awk 'NR == 2 {print $4}')
-  ((memory >= 900)) || die "needs 1 GB of memory, found ${memory} MB"
-  ((disk >= 10000)) || die "needs 10 GB of free disk, found $((disk / 1024)) GB"
+  ((memory >= 900)) || die "needs 1 GB of memory, found $memory MB"
+  if ((disk < 10000)); then
+    ((!new)) || die "needs 10 GB of free disk, found $(gb "$disk")"
+    warn "only $(gb "$disk") of disk is free; builds may fail"
+  fi
+  ok "${PRETTY_NAME:-$ID}, $(gb "$memory") of memory, $(gb "$disk") of free disk"
 }
 
 install_docker() {
-  if ! command -v docker >/dev/null; then
-    say "Installing Docker Engine"
-    command -v curl >/dev/null || { apt-get update -q && apt-get install -yq curl ca-certificates; }
-    # A fresh engine has room for about 30 networks; every environment needs one.
-    if [[ ! -e /etc/docker/daemon.json ]]; then
-      mkdir -p /etc/docker
-      echo '{"default-address-pools": [{"base": "10.201.0.0/16", "size": 24}]}' > /etc/docker/daemon.json
-    fi
-    curl -fsSL https://get.docker.com | sh
+  command -v curl >/dev/null || { apt-get update -q && apt-get install -yq curl ca-certificates; }
+  # A fresh engine has room for about 30 networks; every environment needs one.
+  if [[ ! -e /etc/docker/daemon.json ]]; then
+    mkdir -p /etc/docker
+    echo '{"default-address-pools": [{"base": "10.201.0.0/16", "size": 24}]}' > /etc/docker/daemon.json
   fi
-  docker info >/dev/null 2>&1 || die "Docker is installed but not running"
-  docker compose version >/dev/null 2>&1 || die "the Docker Compose plugin is missing"
-  docker buildx version >/dev/null 2>&1 || die "the Docker Buildx plugin is missing"
+  curl -fsSL https://get.docker.com | sh
 }
 
-fetch_source() {
-  local here
-  here=$(cd "$(dirname "${BASH_SOURCE[0]:-/nonexistent}")/.." 2>/dev/null && pwd || true)
-  if [[ -f $here/docker-compose.yml && -f $here/scripts/install.sh ]]; then
-    SOURCE=$here
-    return
+check_docker() {
+  command -v docker >/dev/null || step "Installing Docker" install_docker
+  docker info >/dev/null 2>&1 || die "Docker is installed but does not answer. Start it: systemctl start docker"
+  docker compose version >/dev/null 2>&1 || die "the Docker Compose plugin is missing: apt-get install docker-compose-plugin"
+  docker buildx version >/dev/null 2>&1 || die "the Docker Buildx plugin is missing: apt-get install docker-buildx-plugin"
+  ok "Docker $(docker version --format '{{.Server.Version}}')"
+  if ((new)) && docker volume inspect autodeploy_platform-db >/dev/null 2>&1; then
+    die "found data of an earlier installation but no $ENV_FILE. Restore that file: a new one could not decrypt the data"
   fi
-  SOURCE=$HOME_DIR/source
-  [[ -d $SOURCE/.git ]] && return
-  [[ -n ${AUTODEPLOY_REPO:-} ]] || die "set AUTODEPLOY_REPO to the git URL of AutoDeploy"
-  command -v git >/dev/null || { apt-get update -q && apt-get install -yq git; }
-  say "Downloading AutoDeploy"
-  git clone -q --branch "${AUTODEPLOY_REF:-main}" "$AUTODEPLOY_REPO" "$SOURCE"
 }
 
-# Add a setting only when it is missing, so an upgrade can introduce new ones and never changes old ones.
-setting() { grep -q "^$1=" "$ENV_FILE" || printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"; }
+# Before anything is written, so that the next run can use another port.
+check_ports() {
+  docker container inspect ad-traefik >/dev/null 2>&1 && return
+  local name port user
+  for name in HTTP_PORT HTTPS_PORT; do
+    if ((new)); then port=${!name:-}; else port=$(value "$name"); fi
+    [[ $port ]] || { [[ $name == HTTP_PORT ]] && port=80 || port=443; }
+    user=$(ss -ltnpH "sport = :$port")
+    [[ -z $user ]] && continue
+    user=$(sed -n 's/.*users:(("\([^"]*\)".*/\1/p;q' <<< "$user")
+    die "port $port is used by ${user:-another program}. Stop it, or choose another port: $( ((new)) && echo "sudo $name=8080 $0" || echo "$name in $ENV_FILE")"
+  done
+  ok "Ports are free"
+}
 
-# Metrics, traces and log history take about 1.1 GB, so small servers do without them. So do servers that
-# were installed without them: an upgrade must not use up their memory.
+# Monitoring takes about 1.1 GB, so small servers do without it. So do servers that were installed
+# without it: an upgrade must not use up their memory.
 default_observability() {
-  if [[ ${PROFILE:-standard} == full ]] || { ((new)) && [[ ${PROFILE:-standard} == standard ]] && (($(memory_mb) >= 3500)); }; then
+  if [[ $PROFILE == full ]] || { ((new)) && [[ $PROFILE == standard ]] && (($(memory_mb) >= 3500)); }; then
     echo true
   else
     echo false
   fi
 }
 
+choose() {
+  local asked=${PROFILE:-}
+  PROFILE=${PROFILE:-standard}
+  case $PROFILE in minimal | standard | full) ;; *) die "PROFILE is minimal, standard or full" ;; esac
+  case ${OBSERVABILITY:-true} in true | false) ;; *) die "OBSERVABILITY is true or false" ;; esac
+  if ((new)) && [[ -z $asked ]] && can_ask; then
+    printf '\n%s\n' "${BOLD}What should run on this server?$RESET ${DIM}Enter takes the suggestion; both can be added later.$RESET"
+    ask "Shared PostgreSQL, Redis and RabbitMQ for your applications (0.2 GB of memory)?" y || PROFILE=minimal
+    if [[ -z ${OBSERVABILITY:-} ]]; then
+      local suggestion=n
+      (($(memory_mb) < 3500)) || suggestion=y
+      if ask "Monitoring: dashboards, metrics, traces, log history (1.1 GB; this server has $(gb "$(memory_mb)"))?" $suggestion; then
+        OBSERVABILITY=true
+      else
+        OBSERVABILITY=false
+      fi
+    fi
+    echo
+  fi
+  OBSERVABILITY=${OBSERVABILITY:-$(default_observability)}
+}
+
+# Add a setting only when it is missing, so an upgrade can introduce new ones and never changes old ones.
+setting() { grep -q "^$1=" "$ENV_FILE" || printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"; }
+
 write_settings() {
-  local new=0 profiles=services
   mkdir -p "$HOME_DIR"
   chmod 700 "$HOME_DIR"
-  if [[ ! -f $ENV_FILE ]]; then
-    if docker volume inspect autodeploy_platform-db >/dev/null 2>&1; then
-      die "found data of an earlier installation but no $ENV_FILE. Restore that file: a new one could not decrypt the data"
-    fi
-    say "Generating secrets in $ENV_FILE"
-    new=1
-    (umask 077 && echo "# Holds the encryption key. Keep a copy outside this server." > "$ENV_FILE")
-  fi
+  ((!new)) || (umask 077 && echo "# Holds the encryption key. Keep a copy outside this server." > "$ENV_FILE")
   setting AUTODEPLOY_HOME "$HOME_DIR"
   setting AUTODEPLOY_SOURCE "$SOURCE"
   setting HTTP_PORT "${HTTP_PORT:-80}"
@@ -102,65 +141,52 @@ write_settings() {
   setting POSTGRES_PASSWORD "$(random 24)"
   setting REDIS_PASSWORD "$(random 24)"
   setting RABBITMQ_PASSWORD "$(random 24)"
-  # minimal: the platform only. standard: also shared Postgres, Redis and RabbitMQ. full: also GlitchTip.
-  case ${PROFILE:-standard} in
-    minimal) profiles="" ;;
-    standard) ;;
-    full) profiles=services,glitchtip ;;
-    *) die "PROFILE is minimal, standard or full" ;;
-  esac
-  setting COMPOSE_PROFILES "$profiles"
+  setting COMPOSE_PROFILES "$([[ $PROFILE == minimal ]] || echo services)"
   setting SETUP_TOKEN "$(random 16)"
-  setting OBSERVABILITY "${OBSERVABILITY:-$(default_observability)}"
-  # Also when it is off, so that turning it on later is one edit.
-  setting GRAFANA "${GRAFANA:-true}"
-  setting GRAFANA_DOMAIN "${GRAFANA_DOMAIN:-}"
-  setting GRAFANA_ADMIN_PASSWORD "$(random 16)"
-  setting GLITCHTIP_HOST "${GLITCHTIP_HOST:-}"
-  setting GLITCHTIP_DB_PASSWORD "$(random 24)"
-  setting GLITCHTIP_SECRET_KEY "$(random 32)"
-  setting GLITCHTIP_ADMIN_EMAIL admin@example.com
-  setting GLITCHTIP_ADMIN_PASSWORD "$(random 16)"
-}
-
-check_ports() {
-  docker container inspect ad-traefik >/dev/null 2>&1 && return
-  local port
-  for port in $(sed -n 's/^HTTPS\?_PORT=//p' "$ENV_FILE"); do
-    [[ -z $(ss -ltnH "sport = :$port") ]] || die "port $port is in use. Stop that service, or change it in $ENV_FILE"
-  done
+  setting OBSERVABILITY "$OBSERVABILITY"
+  if ((new)); then ok "Settings and new secrets in $ENV_FILE"; else ok "Settings kept from $ENV_FILE"; fi
 }
 
 start() {
-  say "Building and starting the platform"
-  compose build --quiet
-  compose up -d --wait --wait-timeout 180 --remove-orphans
-  if grep -q '^OBSERVABILITY=true' "$ENV_FILE"; then
-    say "Starting the observability stack"
+  FAILURE_HINT="Fix the problem above and run this again: finished steps are quick the second time.
+Logs of a part: docker logs ad-api (also ad-worker, ad-traefik, ad-platform-db)"
+  ((!new)) || note "The first build takes some minutes"
+  step "Building AutoDeploy" compose build
+  step "Starting AutoDeploy" compose up -d --wait --wait-timeout 180 --remove-orphans
+  FAILURE_HINT=
+  if [[ $(value OBSERVABILITY) == true ]]; then
     AUTODEPLOY_ENV=$ENV_FILE "$SOURCE/scripts/observability.sh" up ||
-      warn "the observability stack did not start; the platform works without it"
-  else
-    say "No metrics, traces or log history. To add them (1.1 GB of memory): OBSERVABILITY=true in $ENV_FILE, then run this again"
+      warn "Monitoring did not start. The platform works without it; try again with: sudo $SOURCE/scripts/observability.sh up"
   fi
 }
 
-compose() { docker compose --project-directory "$SOURCE" --env-file "$ENV_FILE" "$@"; }
-
 finish() {
-  local ip port token
-  ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-  port=$(sed -n 's/^HTTP_PORT=//p' "$ENV_FILE")
-  token=$(sed -n 's/^SETUP_TOKEN=//p' "$ENV_FILE")
-  [[ $port == 80 ]] && port="" || port=":$port"
-  say "AutoDeploy is running"
-  echo "  Open:  http://${ip:-<server-ip>}$port/setup?token=$token"
-  echo "  Back up $ENV_FILE somewhere else: without it, stored secrets cannot be decrypted."
+  local ip port users
+  users=$(docker exec ad-platform-db psql -qAtU autodeploy -c 'SELECT count(*) FROM users' 2>/dev/null || echo 0)
+  printf '\n%s\n\n' "$GREEN${BOLD}AutoDeploy is running$RESET"
+  if ((users)); then
+    echo "  Your panel and its accounts are as they were."
+  else
+    ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p') || true
+    port=$(value HTTP_PORT)
+    [[ $port == 80 ]] && port="" || port=":$port"
+    echo "  1. Create the administrator:"
+    echo "     $BOLD${BLUE}http://${ip:-<server-ip>}$port/setup?token=$(value SETUP_TOKEN)$RESET"
+    echo "     ${DIM}If it does not open, use the server's public address in place of ${ip:-<server-ip>}.$RESET"
+    echo "  2. In Settings > Platform, enter your domain and the server's public IP."
+    echo "  3. Copy $BOLD$ENV_FILE$RESET to another place."
+    echo "     It has the encryption key: without it, stored secrets are lost."
+  fi
+  [[ $(value OBSERVABILITY) == true ]] ||
+    printf '\n  %s\n' "${DIM}Monitoring is off. To add it: OBSERVABILITY=true in $ENV_FILE, then run this again.$RESET"
+  echo
 }
 
+if ((new)); then title "Install"; else title "Update the installation"; fi
 check_system
-install_docker
-fetch_source
-write_settings
+check_docker
 check_ports
+choose
+write_settings
 start
 finish
