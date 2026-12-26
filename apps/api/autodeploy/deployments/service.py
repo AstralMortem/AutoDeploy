@@ -11,7 +11,7 @@ from autodeploy.core.jobs import Job, enqueue
 from autodeploy.deployments.models import IN_PROGRESS, Deployment
 from autodeploy.projects.models import Application
 from autodeploy.projects.schemas import AppConfig
-from autodeploy.projects.service import resolve_variables
+from autodeploy.projects.service import snapshot_variables
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,7 @@ async def create_deployment(
         trigger=trigger,
         created_by=created_by,
         config=AppConfig.model_validate(application).model_dump(mode="json"),
-        variables=encrypt_json(await resolve_variables(session, application.id)),
+        variables=encrypt_json(await snapshot_variables(session, application.id)),
         ref=commit.ref if commit else None,
         commit_sha=commit.sha if commit else None,
         commit_message=commit.message if commit else None,
@@ -106,6 +106,8 @@ async def _submit(session: AsyncSession, deployment: Deployment) -> Deployment:
         "deployment.run",
         {"deployment_id": str(deployment.id)},
         key=f"app:{application.id}",
+        lane="build" if deployment.config["source"] != "image" and not deployment.image else "default",
+        priority=10 if application.environment.name == "production" else 0,
         max_attempts=3,
     )
     deployment.job_id = job.id

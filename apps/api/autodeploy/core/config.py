@@ -21,6 +21,12 @@ class Config(BaseSettings):
     postgres_admin_url: str = ""
     redis_admin_url: str = ""
     rabbitmq_admin_url: str = ""
+    # Limits of the shared BuildKit container. Memory and CPU apply when it is created.
+    build_concurrency: int = 1
+    build_memory_mb: int = 2048
+    build_cpus: float = 2
+    build_cache: str = "10GB"
+    build_timeout_minutes: int = 30
     docker_socket: str = "/var/run/docker.sock"
     # Name of the worker's own container; empty when it runs directly on the host (tests, development).
     worker_container: str = ""

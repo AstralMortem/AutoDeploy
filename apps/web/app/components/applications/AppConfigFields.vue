@@ -7,6 +7,10 @@ const state = defineModel<AppConfig>({ required: true })
 watch(() => state.value.volumes.length, (count) => {
   if (count) state.value.strategy = 'recreate'
 })
+const isStatic = computed(() => state.value.source !== 'image' && state.value.build_strategy === 'static')
+watch(isStatic, (value) => {
+  if (value) state.value.port = 80
+})
 const strategies = computed(() => [
   { label: 'Rolling: start new, check health, then switch', value: 'rolling', disabled: state.value.volumes.length > 0 },
   { label: 'Recreate: stop old, then start new (downtime)', value: 'recreate' }
@@ -16,6 +20,10 @@ const strategies = computed(() => [
 <template>
   <div class="space-y-4">
     <SourceFields v-model="state" />
+    <BuildFields
+      v-if="state.source !== 'image'"
+      v-model="state"
+    />
     <UFormField
       label="Start command"
       name="start_command"
@@ -35,6 +43,7 @@ const strategies = computed(() => [
       >
         <UInputNumber
           v-model="state.port"
+          :disabled="isStatic"
           :min="1"
           :max="65535"
           :format-options="{ useGrouping: false }"

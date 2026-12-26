@@ -1,4 +1,5 @@
 import re
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
@@ -99,15 +100,21 @@ async def _variables(session: AsyncSession, application_id: UUID) -> dict[str, V
 async def list_variables(session: AsyncSession, application_id: UUID) -> list[VariableOut]:
     return [
         VariableOut(
-            name=row.name, is_secret=row.is_secret, value=None if row.is_secret else decrypt(row.value)
+            name=row.name,
+            is_secret=row.is_secret,
+            is_build=row.is_build,
+            value=None if row.is_secret else decrypt(row.value),
         )
         for row in (await _variables(session, application_id)).values()
     ]
 
 
-async def resolve_variables(session: AsyncSession, application_id: UUID) -> dict[str, str]:
+async def snapshot_variables(session: AsyncSession, application_id: UUID) -> dict[str, dict[str, Any]]:
     """Decrypted values, for the deployment engine only."""
-    return {name: decrypt(row.value) for name, row in (await _variables(session, application_id)).items()}
+    return {
+        name: {"value": decrypt(row.value), "secret": row.is_secret, "build": row.is_build}
+        for name, row in (await _variables(session, application_id)).items()
+    }
 
 
 async def replace_variables(session: AsyncSession, application_id: UUID, wanted: list[VariableIn]) -> None:
@@ -127,7 +134,8 @@ async def import_variables(session: AsyncSession, application_id: UUID, text: st
     parsed = parse_env(text)
     existing = await _variables(session, application_id)
     for name, value in parsed.items():
-        item = VariableIn(name=name, value=value, is_secret=is_secret)
+        is_build = name in existing and existing[name].is_build
+        item = VariableIn(name=name, value=value, is_secret=is_secret, is_build=is_build)
         await _put_variable(session, application_id, existing.get(name), item)
     return len(parsed)
 
@@ -142,7 +150,7 @@ async def _put_variable(
         session.add(row)
     elif row.is_secret and not item.is_secret and item.value is None:
         raise AppError(f"Enter a new value for {item.name} to stop treating it as a secret")
-    row.is_secret = item.is_secret
+    row.is_secret, row.is_build = item.is_secret, item.is_build
     if item.value is not None:
         row.value = encrypt(item.value)
 

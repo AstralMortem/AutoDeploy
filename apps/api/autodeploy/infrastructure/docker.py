@@ -66,6 +66,22 @@ class DockerEngine:
         result: dict[str, Any] = (await self._call("GET", f"/images/{name}/json")).json()
         return result
 
+    async def has_image(self, name: str) -> bool:
+        return await self._call_unless(404, "GET", f"/images/{name}/json")
+
+    async def image_tags(self, label: str) -> list[str]:
+        params = {"filters": json.dumps({"label": [label]})}
+        images = (await self._call("GET", "/images/json", params=params)).json()
+        return [tag for image in images for tag in image["RepoTags"] or []]
+
+    async def remove_image(self, name: str) -> None:
+        """Remove a tag; its layers go with the last one. Images in use stay."""
+        try:
+            await self._call("DELETE", f"/images/{name}")
+        except DockerError as error:
+            if error.code not in (404, 409):
+                raise
+
     # --- networks
 
     async def ensure_network(self, name: str) -> None:

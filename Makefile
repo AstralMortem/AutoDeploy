@@ -18,7 +18,7 @@ test-services: ## Throwaway Redis and RabbitMQ
 	until curl -sfu admin:test http://127.0.0.1:55673/api/health/checks/local-alarms >/dev/null; do sleep 1; done
 
 test: test-db test-services ## All backend tests, including those that need Docker
-	cd apps/api && uv run pytest -n 6 --dist worksteal
+	cd apps/api && uv run pytest -n 6 --dist worksteal --durations 6
 
 format:
 	cd apps/api && uv run ruff format --check . && uv run ruff check .

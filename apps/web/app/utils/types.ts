@@ -63,6 +63,11 @@ export interface AppConfig {
   git_url: string | null
   branch: string | null
   auto_deploy: boolean
+  build_strategy: 'dockerfile' | 'static'
+  build_context: string
+  dockerfile_path: string
+  build_command: string | null
+  static_output: string
   start_command: string | null
   port: number | null
   health_path: string | null
@@ -82,6 +87,7 @@ export interface Variable {
   name: string
   value: string | null
   is_secret: boolean
+  is_build: boolean
 }
 
 export interface Deployment {

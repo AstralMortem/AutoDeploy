@@ -30,6 +30,9 @@ Repository = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", 
 GitRef = Annotated[str, Field(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_./+@#-]*$", max_length=250)]
 
 
+RelativePath = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.@-][A-Za-z0-9_./@-]*$", max_length=200)]
+
+
 class Volume(BaseModel):
     name: Name
     path: str = Field(pattern=r"^/[^:\x00]+$", max_length=200)
@@ -48,6 +51,12 @@ class AppConfig(BaseModel):
     git_url: str | None = Field(default=None, pattern=r"^https://[\w.-]+(:\d+)?/[\w./~-]+$", max_length=300)
     branch: GitRef | None = None
     auto_deploy: bool = True
+    build_strategy: Literal["dockerfile", "static"] = "dockerfile"
+    build_context: RelativePath = "."
+    dockerfile_path: RelativePath = "Dockerfile"  # relative to the build context
+    build_command: str | None = Field(default=None, max_length=2000)  # static sites only
+    static_output: RelativePath = "dist"
+
     start_command: str | None = Field(default=None, max_length=2000)
     port: int | None = Field(default=None, ge=1, le=65535)
     health_path: str | None = Field(default=None, pattern=r"^/\S*$", max_length=200)
@@ -59,6 +68,8 @@ class AppConfig(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
+        if self.source != "image" and self.build_strategy == "static":
+            self.port = 80  # what the generated image listens on
         if self.health_path and not self.port:
             raise ValueError("a health check path needs a port")
         if self.volumes and self.strategy == "rolling":
@@ -143,12 +154,14 @@ class VariableIn(BaseModel):
     # None keeps the stored value: the API never returned it, so the client cannot send it back.
     value: str | None = Field(max_length=65536)
     is_secret: bool = True
+    is_build: bool = False
 
 
 class VariableOut(BaseModel):
     name: str
     value: str | None
     is_secret: bool
+    is_build: bool
 
 
 class VariableImport(BaseModel):

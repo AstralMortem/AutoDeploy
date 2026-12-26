@@ -1,0 +1,183 @@
+"""Builds from a local Git repository with the real BuildKit container."""
+
+import asyncio
+import subprocess
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from autodeploy.core.config import get_config
+from autodeploy.core.jobs import Worker
+from autodeploy.deployments import builds, engine
+from autodeploy.deployments.builds import BuildError, _inside
+from autodeploy.infrastructure.containers import APP_LABEL
+from autodeploy.infrastructure.docker import DockerEngine
+from tests.helpers import deploy, drain, log_text, make_app
+from tests.test_deployments import docker, names  # noqa: F401  # fixture
+
+pytestmark = pytest.mark.docker
+
+
+class Repository:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        path.mkdir()
+        self._git("init", "--quiet", "--initial-branch=main")
+
+    def _git(self, *arguments: str) -> str:
+        identity = ("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false")
+        result = subprocess.run(
+            ["git", *identity, *arguments], cwd=self.path, check=True, capture_output=True, text=True
+        )
+        return result.stdout.strip()
+
+    def commit(self, message: str, files: dict[str, str]) -> str:
+        for name, content in files.items():
+            (self.path / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.path / name).write_text(content)
+        self._git("add", "--all")
+        self._git("commit", "--quiet", "--message", message)
+        return self._git("rev-parse", "HEAD")
+
+
+@pytest.fixture
+def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repository:
+    repository = Repository(tmp_path / "remote")
+    original = builds.clone
+
+    async def clone(url: str, *rest: Any) -> builds.Commit:
+        return await original(f"file://{repository.path}", *rest)
+
+    monkeypatch.setattr(builds, "GIT_PROTOCOLS", "file")
+    monkeypatch.setattr(builds, "clone", clone)
+    monkeypatch.setattr(engine, "STABLE_SECONDS", 1)
+    return repository
+
+
+SOURCE = {"source": "git", "git_url": "https://git.test/x.git", "branch": "main", "image": None}
+
+
+async def test_build_secrets_rollback_and_retention(
+    client: httpx.AsyncClient,
+    docker: DockerEngine,  # noqa: F811
+    repository: Repository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(engine, "KEEP_IMAGES", 2)
+    # uuid4: a step cached by an earlier run prints nothing.
+    dockerfile = f"""# syntax=docker/dockerfile:1
+FROM alpine:3
+ARG MODE
+RUN --mount=type=secret,id=NPM_TOKEN : {uuid4()}; echo "mode=$MODE token=$(cat /run/secrets/NPM_TOKEN)"
+COPY version /version
+CMD ["sh", "-c", "trap 'exit 0' TERM; sleep 600 & wait"]
+"""
+    first = repository.commit("First\n\nbody", {"api/Dockerfile": dockerfile, "api/version": "1"})
+    app = await make_app(client, **SOURCE, build_context="api", port=None)
+    variables = [
+        {"name": "NPM_TOKEN", "value": "npm-secret-token", "is_secret": True, "is_build": True},
+        {"name": "MODE", "value": "fast", "is_secret": False, "is_build": True},
+    ]
+    await client.put(f"/api/v1/applications/{app['id']}/variables", json=variables)
+    one = await deploy(client, app["id"])
+    text = await log_text(client, one["id"])
+    assert one["status"] == "active", text
+    assert (one["commit_sha"], one["commit_message"]) == (first, "First\n\nbody")
+    assert "mode=fast token=***" in text
+    assert "npm-secret-token" not in text
+    history = subprocess.run(
+        ["docker", "history", "--no-trunc", one["image"]], capture_output=True, text=True, check=True
+    )
+    assert "npm-secret-token" not in history.stdout
+
+    repository.commit("Second", {"api/version": "2"})
+    two = await deploy(client, app["id"])
+    assert two["commit_message"] == "Second"
+    # An older commit by its id.
+    body = {"ref": first}
+    url = f"/api/v1/applications/{app['id']}/deployments"
+    three = (await client.post(url, json=body)).json()
+    await drain()
+    assert (await client.get(f"/api/v1/deployments/{three['id']}")).json()["commit_sha"] == first
+
+    # Two images are kept: the first deployment's is gone and can no longer be rolled back to.
+    assert len(await docker.image_tags(f"{APP_LABEL}={app['id']}")) == 2
+    assert (await client.post(f"/api/v1/deployments/{one['id']}/rollback")).status_code == 409
+    assert (await client.post(f"/api/v1/deployments/{two['id']}/rollback")).status_code == 202
+    await drain()
+    newest = (await client.get("/api/v1/deployments", params={"application_id": app["id"]})).json()[0]
+    assert (newest["status"], newest["image"], newest["commit_message"]) == ("active", two["image"], "Second")
+
+    await client.delete(f"/api/v1/applications/{app['id']}")
+    await drain()
+    assert await docker.image_tags(f"{APP_LABEL}={app['id']}") == []
+
+
+async def test_static_site(client: httpx.AsyncClient, docker: DockerEngine, repository: Repository) -> None:  # noqa: F811
+    repository.commit("Site", {"src/page.html": "<h1>hello</h1>"})
+    command = "mkdir -p out && cp src/page.html out/index.html"
+    app = await make_app(
+        client,
+        **SOURCE,
+        build_strategy="static",
+        build_command=command,
+        static_output="out",
+        port=None,  # set by the strategy, before anything depends on it
+        health_path="/any/client/route",
+        memory_mb=64,
+    )
+    assert app["port"] == 80
+    result = await deploy(client, app["id"])
+    assert result["status"] == "active", await log_text(client, result["id"])
+    info = await docker.inspect((await names(docker, app["id"]))[0])
+    assert info is not None
+    (network,) = info["NetworkSettings"]["Networks"].values()
+    async with httpx.AsyncClient() as http:
+        assert (await http.get(f"http://{network['IPAddress']}/")).text == "<h1>hello</h1>"
+        assert (await http.get(f"http://{network['IPAddress']}/.git/config")).text == "<h1>hello</h1>"
+
+
+async def test_failures_are_explained(client: httpx.AsyncClient, repository: Repository) -> None:
+    repository.commit("Bad", {"Dockerfile": "FROM alpine:3\nRUN echo working; exit 7\n"})
+    app = await make_app(client, **SOURCE)
+    url = f"/api/v1/applications/{app['id']}"
+    result = await deploy(client, app["id"])
+    assert result["error"] == "The build failed, see the log"
+    assert "exit code: 7" in await log_text(client, result["id"])
+
+    await client.patch(url, json={"dockerfile_path": "Missing"})
+    assert (await deploy(client, app["id"]))["error"] == "Missing does not exist in ."
+    await client.patch(url, json={"branch": "nope"})
+    assert "Could not fetch nope" in (await deploy(client, app["id"]))["error"]
+
+
+async def test_build_can_be_cancelled_and_times_out(
+    client: httpx.AsyncClient, repository: Repository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repository.commit("Slow", {"Dockerfile": "FROM alpine:3\nRUN echo started-$(date +%N); sleep 300\n"})
+    app = await make_app(client, **SOURCE)
+    deployment = (await client.post(f"/api/v1/applications/{app['id']}/deployments")).json()
+    worker = Worker()
+    await worker.tick()
+    async with asyncio.timeout(60):
+        while (await client.get(f"/api/v1/deployments/{deployment['id']}")).json()["status"] != "building":
+            await asyncio.sleep(0.1)
+    await client.post(f"/api/v1/deployments/{deployment['id']}/cancel")
+    await drain(worker)
+    assert (await client.get(f"/api/v1/deployments/{deployment['id']}")).json()["status"] == "cancelled"
+
+    monkeypatch.setattr(get_config(), "build_timeout_minutes", 0.05)
+    assert "took longer" in (await deploy(client, app["id"]))["error"]
+
+
+def test_symlinks_cannot_leave_the_repository(tmp_path: Path) -> None:
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "etc").symlink_to("/etc")
+    for path in ("etc", "etc/passwd", "../other", "a/../../x"):
+        with pytest.raises(BuildError):
+            _inside(root, path)
+    assert _inside(root, "api/Dockerfile") == root / "api/Dockerfile"

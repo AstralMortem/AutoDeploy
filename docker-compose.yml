@@ -96,6 +96,11 @@ services:
     environment:
       <<: *app-env
       WORKER_CONTAINER: ad-worker
+      BUILD_CONCURRENCY: ${BUILD_CONCURRENCY:-1}
+      BUILD_MEMORY_MB: ${BUILD_MEMORY_MB:-2048}
+      BUILD_CPUS: ${BUILD_CPUS:-2}
+      BUILD_CACHE: ${BUILD_CACHE:-10GB}
+      BUILD_TIMEOUT_MINUTES: ${BUILD_TIMEOUT_MINUTES:-30}
       POSTGRES_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD:?}@ad-postgres:5432/postgres
       REDIS_ADMIN_URL: redis://default:${REDIS_PASSWORD:?}@ad-redis:6379
       RABBITMQ_ADMIN_URL: http://admin:${RABBITMQ_PASSWORD:?}@ad-rabbitmq:15672
@@ -103,6 +108,8 @@ services:
       - traefik-dynamic:/etc/traefik/dynamic
       # The only component with the Docker socket (docs/adr.md, decision 4).
       - /var/run/docker.sock:/var/run/docker.sock
+      # Which build container belongs to us; without it every restart would create it anew.
+      - buildx:/root/.docker/buildx
     mem_limit: 512m
     networks: [control, edge, services]
 
@@ -170,6 +177,7 @@ services:
     networks: [services]
 
 volumes:
+  buildx:
   postgres:
   redis:
   rabbitmq:
