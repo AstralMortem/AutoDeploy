@@ -17,12 +17,18 @@ class DeploymentLogger:
 
     def __init__(self, deployment_id: UUID, secrets: set[str]) -> None:
         self.deployment_id = deployment_id
-        # Short values ("1", "true") would mask ordinary text. Longest first, for secrets inside secrets.
-        self.secrets = sorted((s for s in secrets if len(s) >= 6), key=len, reverse=True)
+        self.secrets: list[str] = []
+        for secret in secrets:
+            self.hide(secret)
         self.stage = "queued"
         self._buffer: list[dict[str, object]] = []
         self._count = 0
         self._flusher: asyncio.Task[None] | None = None
+
+    def hide(self, secret: str) -> None:
+        # Short values ("1", "true") would mask ordinary text. Longest first, for secrets inside secrets.
+        if len(secret) >= 6:
+            self.secrets = sorted({*self.secrets, secret}, key=len, reverse=True)
 
     def write(self, line: str) -> None:
         self._count += 1

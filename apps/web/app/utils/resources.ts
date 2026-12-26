@@ -1,0 +1,14 @@
+import type { Resource, ResourceKind } from './types'
+
+export const resourceKinds: Record<ResourceKind, { label: string, icon: string, description: string, schemes: string[] }> = {
+  postgres: { label: 'PostgreSQL', icon: 'i-lucide-database', description: 'Own database and role', schemes: ['postgresql', 'postgresql+asyncpg', 'postgresql+psycopg', 'postgres'] },
+  redis: { label: 'Redis', icon: 'i-lucide-zap', description: 'Own user, limited to keys with its prefix', schemes: ['redis'] },
+  rabbitmq: { label: 'RabbitMQ', icon: 'i-lucide-list-ordered', description: 'Own virtual host and user', schemes: ['amqp'] }
+}
+
+export function resourceUsage({ usage }: Resource): string {
+  if (usage.bytes !== undefined) return `${formatBytes(usage.bytes)}, ${usage.connections} connections`
+  if (usage.messages !== undefined) return `${usage.messages} messages`
+  if (usage.service_bytes !== undefined) return `${formatBytes(usage.service_bytes)} in the whole service`
+  return ''
+}

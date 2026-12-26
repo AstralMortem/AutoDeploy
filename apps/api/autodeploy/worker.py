@@ -11,9 +11,10 @@ from autodeploy.identity.settings import load_settings, save
 from autodeploy.infrastructure import containers
 from autodeploy.infrastructure.status import read_status
 from autodeploy.networking import traefik
+from autodeploy.resources import jobs as resource_jobs
 
 # Importing these modules registers their jobs.
-__all__ = ["containers", "engine"]
+__all__ = ["containers", "engine", "resource_jobs"]
 
 
 @periodic(15)

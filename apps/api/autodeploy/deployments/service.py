@@ -42,6 +42,25 @@ async def rollback(session: AsyncSession, target: Deployment, created_by: str) -
     return await _submit(session, deployment)
 
 
+async def redeploy_active(session: AsyncSession, application: Application, trigger: str) -> None:
+    """Replace the running container with the same version, picking up current resource credentials."""
+    query = select(Deployment).where(
+        Deployment.application_id == application.id, Deployment.status == "active"
+    )
+    active = await session.scalar(query)
+    if active is None or application.stopped or application.deleting:
+        return
+    deployment = Deployment(
+        application=application,
+        trigger=trigger,
+        created_by="platform",
+        config=active.config,
+        variables=active.variables,
+        image=active.image,
+    )
+    await _submit(session, deployment)
+
+
 async def _submit(session: AsyncSession, deployment: Deployment) -> Deployment:
     application = deployment.application
     # Waiting deployments are obsolete now; only the newest one is worth running.

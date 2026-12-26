@@ -14,6 +14,7 @@ dependencies = [
     "httpx>=0.28.1",
     "pydantic-settings>=2.15.0",
     "pyjwt>=2.15.1",
+    "redis>=8.1.0",
     "sqlalchemy>=2.1.1",
     "structlog>=26.1.0",
     "uvicorn>=0.54.0",
@@ -58,3 +59,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["autodeploy"]
+
+[[tool.mypy.overrides]]
+module = "autodeploy.resources.providers"
+disallow_untyped_calls = false  # redis.execute_command has no annotations

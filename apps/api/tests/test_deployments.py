@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from autodeploy.core.db import session_scope
 from autodeploy.core.jobs import Worker
+from autodeploy.deployments import engine
 from autodeploy.deployments.models import Deployment
 from autodeploy.infrastructure.containers import APP_LABEL, report_runtime
 from autodeploy.infrastructure.docker import DockerEngine, get_docker
@@ -68,7 +69,7 @@ async def test_deploy_replace_rollback_delete(client: httpx.AsyncClient, docker:
     assert info is not None
     assert "API_TOKEN=super-secret-value" in info["Config"]["Env"]  # from the snapshot
 
-    await client.post(f"/api/v1/applications/{app['id']}/stop")
+    await client.post(f"/api/v1/applications/{app['id']}/actions/stop")
     await drain()
     assert (await client.get(f"/api/v1/applications/{app['id']}")).json()["runtime_status"] == "stopped"
 
@@ -158,6 +159,7 @@ async def test_interrupted_deployment_starts_over(client: httpx.AsyncClient, doc
     assert (await client.get(f"/api/v1/applications/{app['id']}")).json()["runtime_status"] == "running"
 
 
-async def test_worker_app_without_port(client: httpx.AsyncClient) -> None:
-    app = await make_app(client, name="worker", port=None, start_command="echo ready; sleep 600")
+async def test_worker_app_without_port(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(engine, "STABLE_SECONDS", 2)
+    app = await make_app(client, name="worker", port=None, start_command="echo ready; exec sleep 600")
     assert (await deploy(client, app["id"]))["status"] == "active"

@@ -16,6 +16,10 @@ class Config(BaseSettings):
     setup_token: str = ""
     web_dir: Path = Path("/app/web")
     traefik_dir: Path = Path("/etc/traefik/dynamic")
+    # Administrator access to the shared services; only the worker has these.
+    postgres_admin_url: str = ""
+    redis_admin_url: str = ""
+    rabbitmq_admin_url: str = ""
     docker_socket: str = "/var/run/docker.sock"
     # Name of the worker's own container; empty when it runs directly on the host (tests, development).
     worker_container: str = ""

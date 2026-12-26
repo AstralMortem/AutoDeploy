@@ -11,7 +11,7 @@ const deploy = () => run(async () => {
   const created = await api<Deployment>(`/applications/${id}/deployments`, { method: 'POST' })
   await navigateTo(`/deployments/${created.id}`)
 })
-const control = (action: string) => run(() => api(`/applications/${id}/${action}`, { method: 'POST' }), `${action} requested`)
+const control = (action: string) => run(() => api(`/applications/${id}/actions/${action}`, { method: 'POST' }), `${action} requested`)
 
 const controls = computed(() => [
   { label: 'Restart', icon: 'i-lucide-rotate-cw', onSelect: () => control('restart') },
@@ -23,6 +23,7 @@ const controls = computed(() => [
 const tabs = [
   { label: 'Deployments', icon: 'i-lucide-rocket', slot: 'deployments' as const },
   { label: 'Variables', icon: 'i-lucide-key-round', slot: 'variables' as const },
+  { label: 'Services', icon: 'i-lucide-database', slot: 'services' as const },
   { label: 'Logs', icon: 'i-lucide-scroll-text', slot: 'logs' as const },
   { label: 'Settings', icon: 'i-lucide-settings', slot: 'settings' as const }
 ]
@@ -72,6 +73,9 @@ const tabs = [
       </template>
       <template #variables>
         <VariableEditor :app-id="id" />
+      </template>
+      <template #services>
+        <AppLinks :app="app!" />
       </template>
       <template #logs>
         <ContainerLogs :app-id="id" />

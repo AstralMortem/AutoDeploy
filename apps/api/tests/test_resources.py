@@ -1,0 +1,146 @@
+"""Provisioning against real Postgres, Redis and RabbitMQ (make test-services)."""
+
+from collections.abc import AsyncIterator
+from typing import Any
+from uuid import UUID, uuid4
+
+import asyncpg
+import httpx
+import pytest
+from redis.asyncio import Redis
+from redis.exceptions import NoPermissionError
+
+from autodeploy.core.db import session_scope
+from autodeploy.identity.settings import save
+from autodeploy.resources.providers import PROVIDERS
+from autodeploy.resources.service import linked_variables
+from autodeploy.resources.status import ServicesStatus, ServiceStatus
+from tests.helpers import drain, make_app
+
+HOSTS = {
+    "@postgres:5432": "@127.0.0.1:55432",
+    "@redis:6379": "@127.0.0.1:56379",
+    "@rabbitmq:5672": "@127.0.0.1:55672",
+}
+
+
+def reachable(url: str) -> str:
+    """The URL applications get, from the point of view of this process."""
+    for inside, outside in HOSTS.items():
+        url = url.replace(inside, outside)
+    return url
+
+
+@pytest.fixture(params=list(PROVIDERS))
+async def pair(request: pytest.FixtureRequest) -> AsyncIterator[tuple[str, list[dict[str, str]], list[str]]]:
+    """Two resources of one kind and the variables their applications would get."""
+    provider = PROVIDERS[request.param]
+    names = [f"r_{uuid4().hex[-12:]}" for _ in range(2)]
+    for name in names:
+        await provider.provision(name, "first")
+        await provider.provision(name, "secret")  # again: idempotent, and changes the password
+    yield (
+        request.param,
+        [provider.variables(provider.variable, provider.schemes[0], name, "secret") for name in names],
+        names,
+    )
+    for name in names:
+        await provider.remove(name)
+        await provider.remove(name)
+
+
+async def test_resources_are_isolated(pair: tuple[str, list[dict[str, str]], list[str]]) -> None:
+    kind, (mine, _), (my_name, other_name) = pair
+    if kind == "postgres":
+        url = reachable(mine["DATABASE_URL"])
+        connection = await asyncpg.connect(url)
+        await connection.execute("CREATE TABLE t (id int)")
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await connection.execute("CREATE ROLE evil")
+        await connection.close()
+        for database in (other_name, "postgres"):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await asyncpg.connect(url.rsplit("/", 1)[0] + "/" + database)
+        with pytest.raises(asyncpg.InvalidPasswordError):
+            await asyncpg.connect(url.replace(":secret@", ":first@"))
+    elif kind == "redis":
+        async with Redis.from_url(reachable(mine["REDIS_URL"])) as client:
+            assert mine["REDIS_KEY_PREFIX"] == f"{my_name}:"
+            await client.set(f"{my_name}:a", "1")
+            for command in (
+                ("GET", f"{other_name}:a"),
+                ("FLUSHALL",),
+                ("ACL", "LIST"),
+                ("CONFIG", "GET", "*"),
+            ):
+                with pytest.raises(NoPermissionError):
+                    await client.execute_command(*command)
+    else:
+        async with httpx.AsyncClient(base_url="http://127.0.0.1:55673/api", auth=("admin", "test")) as http:
+            permissions = (await http.get(f"/users/{my_name}/permissions")).json()
+            assert [p["vhost"] for p in permissions] == [my_name]
+            assert (await http.get(f"/users/{my_name}")).json()["tags"] == []
+
+
+async def installed() -> None:
+    async with session_scope() as session:
+        services = {kind: ServiceStatus(installed=True, healthy=True) for kind in PROVIDERS}
+        await save(session, "services", ServicesStatus(services=services))
+
+
+async def create(client: httpx.AsyncClient, app: dict[str, Any], kind: str) -> str:
+    url = f"/api/v1/environments/{app['environment']['id']}/resources"
+    response = await client.post(url, json={"name": kind, "kind": kind})
+    assert response.status_code == 202, response.text
+    result: str = response.json()["id"]
+    return result
+
+
+async def test_missing_service_is_refused(client: httpx.AsyncClient) -> None:
+    app = await make_app(client)
+    url = f"/api/v1/environments/{app['environment']['id']}/resources"
+    assert (await client.post(url, json={"name": "db", "kind": "postgres"})).status_code == 409
+
+
+async def test_link_rotate_and_delete(client: httpx.AsyncClient) -> None:
+    await installed()
+    app = await make_app(client)
+    resource = await create(client, app, "postgres")
+    links = f"/api/v1/applications/{app['id']}/links"
+    link = await client.post(links, json={"resource_id": resource, "scheme": "postgresql+asyncpg"})
+    assert link.json()["variables"] == ["DATABASE_URL"]
+    assert (await client.post(links, json={"resource_id": resource})).status_code == 409  # variable taken
+    assert (await client.post(links, json={"resource_id": resource, "scheme": "file"})).status_code == 400
+
+    await drain()
+    async with session_scope() as session:
+        before = await linked_variables(session, UUID(app["id"]))
+    assert before["DATABASE_URL"].startswith("postgresql+asyncpg://r_")
+
+    await client.post(f"/api/v1/resources/{resource}/rotate")
+    await drain()
+    async with session_scope() as session:
+        after = await linked_variables(session, UUID(app["id"]))
+    assert after != before
+    await (await asyncpg.connect(reachable(after["DATABASE_URL"]).replace("+asyncpg", ""))).close()
+
+    environment = f"/api/v1/environments/{app['environment']['id']}"
+    refused = await client.delete(f"/api/v1/resources/{resource}")
+    assert (refused.status_code, "web" in refused.text) == (409, True)
+    await client.delete(f"/api/v1/links/{link.json()['id']}")
+    assert (await client.delete(f"/api/v1/resources/{resource}")).status_code == 202
+    await drain()
+    assert (await client.get("/api/v1/resources")).json() == []
+    with pytest.raises(asyncpg.InvalidPasswordError):
+        await asyncpg.connect(reachable(after["DATABASE_URL"]).replace("+asyncpg", ""))
+    assert (await client.delete(environment)).status_code == 409  # the application is still there
+
+
+async def test_resources_cannot_cross_environments(client: httpx.AsyncClient) -> None:
+    await installed()
+    app, other = await make_app(client), await make_app(client)
+    resource = await create(client, other, "redis")
+    response = await client.post(f"/api/v1/applications/{app['id']}/links", json={"resource_id": resource})
+    assert response.status_code == 400
+    await client.delete(f"/api/v1/resources/{resource}")
+    await drain()

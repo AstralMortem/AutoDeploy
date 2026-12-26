@@ -15,6 +15,9 @@ const looks: Record<string, Look> = {
   rolled_back: { label: 'Rolled back', color: 'warning', icon: 'i-lucide-undo-2' },
   failed: { label: 'Failed', color: 'error', icon: 'i-lucide-circle-x' },
   cancelled: { label: 'Cancelled', color: 'neutral', icon: 'i-lucide-ban' },
+  // resources
+  provisioning: progress('Provisioning'),
+  ready: { label: 'Ready', color: 'success', icon: 'i-lucide-circle-check' },
   // containers
   running: { label: 'Running', color: 'success', icon: 'i-lucide-circle-check' },
   starting: progress('Starting'),

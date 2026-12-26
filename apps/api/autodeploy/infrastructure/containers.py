@@ -11,6 +11,7 @@ from autodeploy.core.jobs import JobContext, job, periodic
 from autodeploy.infrastructure.docker import MANAGED, DockerEngine, DockerError, get_docker
 from autodeploy.projects.models import Application, Environment
 from autodeploy.projects.schemas import AppConfig
+from autodeploy.resources.providers import PROVIDERS
 
 if TYPE_CHECKING:
     from autodeploy.deployments.models import Deployment
@@ -65,6 +66,8 @@ async def attach_platform(docker: DockerEngine, network: str) -> None:
     if worker := get_config().worker_container:
         await docker.connect(network, worker)
     await docker.connect(network, "ad-traefik")
+    for provider in PROVIDERS.values():
+        await docker.connect(network, provider.container, [provider.host])
 
 
 async def _app_containers(docker: DockerEngine, application_id: str) -> list[str]:

@@ -12,5 +12,5 @@ export default defineNuxtConfig({
   eslint: { config: { stylistic: { commaDangle: 'never', braceStyle: '1tbs' } } },
   // The panel must work without internet access: system fonts, icons bundled at build time.
   fonts: { providers: { google: false, bunny: false, fontshare: false, fontsource: false } },
-  icon: { provider: 'none', clientBundle: { scan: true, sizeLimitKb: 512 } }
+  icon: { provider: 'none', clientBundle: { scan: { globInclude: ['app/**/*.{vue,ts}'] }, sizeLimitKb: 512 } }
 })
