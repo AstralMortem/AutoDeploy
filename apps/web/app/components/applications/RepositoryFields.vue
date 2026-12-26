@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { AppConfig, GitHubRepository } from '~/utils/types'
+import type { GitHubRepository, RepositoryRef } from '~/utils/types'
 
-const state = defineModel<Pick<AppConfig, 'repository' | 'installation_id' | 'branch'>>({ required: true })
+const state = defineModel<RepositoryRef>({ required: true })
 
 const { data: repositories, status, error } = useLazyAsyncData('github-repositories', () => api<GitHubRepository[]>('/github/repositories'))
 const branches = ref<string[]>([])

@@ -61,9 +61,23 @@ All are optional. An application without a `port` is a worker: it gets no domain
 | `secrets` | `[]` | names only. Applications that use the same name get the same value |
 | `domains` | `[]` | in addition to the generated one |
 
+## Apply changes to the file
+
+In the project, press **Recreate from file**. It reads the file again and shows what it describes. Then it:
+
+- sets every application in the file to exactly what the file says. Settings changed in the panel are overwritten,
+  and settings missing in the file get their defaults;
+- adds new applications, services, variables and domains, and asks for secrets that have no value yet;
+- deploys every application in the file again, also stopped ones.
+
+Databases, caches and queues keep their data. Nothing is deleted: what you remove from the file, or added by hand,
+stays until you delete it in the panel. The button also works for projects that were made by hand, and for other
+environments: pick another branch for staging, for example. Applications and services are matched by name, so
+a renamed one is a new one.
+
 ## Good to know
 
 - **Never write a secret into the file.** Anyone who can read the repository can read it. List its name under `secrets`.
-- The file counts once, when the project is created. Later changes to it do nothing: change the settings in the panel.
+- A push does not apply changes to the file. See the next section.
 - It is read from the branch you pick, and that branch is what the applications deploy.
 - Everything is created, or nothing. An unknown or misspelled setting is an error, not ignored.

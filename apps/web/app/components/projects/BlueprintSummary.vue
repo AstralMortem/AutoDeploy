@@ -40,4 +40,10 @@ function describe(app: Blueprint['applications'][number]) {
       <span class="text-muted">{{ describe(app) }}</span>
     </li>
   </ul>
+  <p
+    v-if="blueprint.unmentioned.length"
+    class="text-sm text-muted"
+  >
+    Not in the file, so left as they are: {{ blueprint.unmentioned.join(', ') }}
+  </p>
 </template>

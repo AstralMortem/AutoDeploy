@@ -417,3 +417,79 @@ async def test_bad_blueprints(client: httpx.AsyncClient, fake: FakeGitHub, text:
         assert response.status_code == 400, response.text
         assert problem in response.json()["detail"]
     assert (await client.get("/api/v1/projects")).json() == []
+
+
+async def test_apply_changed_blueprint(client: httpx.AsyncClient, fake: FakeGitHub, installed: None) -> None:
+    fake.blueprint = """
+services: {db: postgres}
+applications:
+  api:
+    port: 8000
+    memory_mb: 256
+    services: [db]
+    variables: {LOG_LEVEL: info}
+    secrets: [SECRET_KEY]
+"""
+    body = {**REF, "secrets": {"SECRET_KEY": "s3cret"}}
+    created = await client.post("/api/v1/github/projects", json={**body, "name": "shop"})
+    project = f"/api/v1/projects/{created.json()['id']}"
+    environment = (await client.get(project)).json()["environments"][0]
+    url = f"/api/v1/github/environments/{environment['id']}/blueprint"
+    api = f"/api/v1/applications/{environment['applications'][0]['id']}"
+    (db,) = (await client.get("/api/v1/resources")).json()
+    # By hand, and not in the file: must survive.
+    manual = {"name": "manual", "image": "nginx:alpine", "port": 80}
+    await client.post(f"/api/v1/environments/{environment['id']}/applications", json=manual)
+    await client.post(f"{api}/variables/import", json={"text": "EXTRA=1", "is_secret": False})
+    await client.patch(api, json={"memory_mb": 1024})
+
+    fake.blueprint = """
+services: {db: postgres, cache: redis}
+applications:
+  api:
+    port: 9000
+    services:
+      - {name: db, scheme: postgresql+asyncpg}
+      - {name: db, variable: SYNC_URL}
+      - cache
+    variables: {LOG_LEVEL: debug}
+    secrets: [SECRET_KEY]
+    domains: [api.example.com]
+  worker:
+    services: [db]
+    secrets: [SECRET_KEY, OTHER_KEY]
+"""
+    found = (await client.get(url, params=REF)).json()
+    assert found["secrets"] == ["SECRET_KEY", "OTHER_KEY"]  # the new worker has neither
+    assert found["unmentioned"] == ["manual"]
+    before = len((await client.get("/api/v1/deployments")).json())
+    assert (await client.post(url, json=REF)).status_code == 400
+    assert len((await client.get("/api/v1/resources")).json()) == 1
+
+    body["secrets"]["OTHER_KEY"] = "x"
+    for _ in range(2):  # applying it again changes nothing
+        response = await client.post(url, json=body)
+        assert response.status_code == 202, response.text
+        apps = (await client.get(project)).json()["environments"][0]["applications"]
+        assert {item["name"] for item in apps} == {"api", "manual", "worker"}
+        config = (await client.get(api)).json()
+        assert (config["port"], config["memory_mb"]) == (9000, 512)  # the file wins, also with its defaults
+        resources = {item["name"]: item for item in (await client.get("/api/v1/resources")).json()}
+        assert resources.keys() == {"db", "cache"} and resources["db"]["id"] == db["id"]  # keeps its data
+        variables = {row["name"]: row["value"] for row in (await client.get(f"{api}/variables")).json()}
+        assert variables == {"EXTRA": "1", "LOG_LEVEL": "debug", "SECRET_KEY": None}
+        links = [name for item in (await client.get(f"{api}/links")).json() for name in item["variables"]]
+        assert sorted(name for name in links if name.endswith("_URL")) == [
+            "DATABASE_URL",
+            "REDIS_URL",
+            "SYNC_URL",
+        ]
+        assert len((await client.get(f"{api}/domains")).json()) == 1
+        body = dict(REF)  # stored secrets are not needed again
+        assert (await client.get(url, params=REF)).json()["secrets"] == []
+    names = [item["application"]["name"] for item in (await client.get("/api/v1/deployments")).json()]
+    assert len(names) == before + 4 and "manual" not in names
+
+    fake.blueprint = "services: {db: redis}\napplications: {api: {port: 9000}}"
+    response = await client.post(url, json=REF)
+    assert response.status_code == 409 and "Use another name" in response.text

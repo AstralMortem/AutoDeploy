@@ -11,7 +11,9 @@ from autodeploy.github.core.application.handlers.app import (
     SyncInstallationsCommandHandler,
 )
 from autodeploy.github.core.application.handlers.blueprints import (
+    ApplyBlueprintCommandHandler,
     CreateFromBlueprintCommandHandler,
+    GetEnvironmentContentQueryHandler,
     ReadBlueprintQueryHandler,
 )
 from autodeploy.github.core.application.handlers.webhooks import ReceiveWebhookCommandHandler
@@ -54,6 +56,13 @@ ReadBlueprint = Annotated[
 CreateFromBlueprint = Annotated[
     CreateFromBlueprintCommandHandler,
     provide(lambda: CreateFromBlueprintCommandHandler(SAUnitOfWork(), get_providers(), get_cipher())),
+]
+ApplyBlueprint = Annotated[
+    ApplyBlueprintCommandHandler,
+    provide(lambda: ApplyBlueprintCommandHandler(SAUnitOfWork(), get_providers(), get_cipher())),
+]
+GetEnvironmentContent = Annotated[
+    GetEnvironmentContentQueryHandler, provide(lambda: GetEnvironmentContentQueryHandler(SAUnitOfWork()))
 ]
 ReceiveWebhook = Annotated[
     ReceiveWebhookCommandHandler,

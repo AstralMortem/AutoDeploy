@@ -158,11 +158,14 @@ export interface GitHubRepository {
   default_branch: string
 }
 
+export type RepositoryRef = Pick<AppConfig, 'repository' | 'installation_id' | 'branch'>
+
 /** What the autodeploy.yaml of a repository describes. */
 export interface Blueprint {
   services: Record<string, ResourceKind>
   applications: { name: string, image: string | null, port: number | null, services: string[], domains: string[] }[]
   secrets: string[]
+  unmentioned: string[]
 }
 
 export interface GitHubCommit {

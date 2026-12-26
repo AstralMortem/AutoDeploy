@@ -4,6 +4,7 @@ from typing import Any
 from autodeploy.deployments.core.domain.ids import DeploymentID
 from autodeploy.github.core.domain.entities import DeliveryID, Installation
 from autodeploy.projects.core.application.commands import VariableInput
+from autodeploy.projects.core.domain.ids import EnvironmentID
 from autodeploy.projects.core.domain.value_objects import AppConfig
 from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.shared.core.application.commands import Command, CommandResultDTO
@@ -124,9 +125,21 @@ class BlueprintApplication:
 
 
 @dataclass(slots=True, frozen=True)
+class BlueprintContent:
+    services: dict[str, ResourceKind]
+    applications: list[BlueprintApplication]
+
+
+@dataclass(slots=True, frozen=True)
 class CreateFromBlueprintCommand(Command):
     name: str
     description: str
-    services: dict[str, ResourceKind]
-    applications: list[BlueprintApplication]
+    content: BlueprintContent
+    created_by: str
+
+
+@dataclass(slots=True, frozen=True)
+class ApplyBlueprintCommand(Command):
+    environment_id: EnvironmentID
+    content: BlueprintContent
     created_by: str

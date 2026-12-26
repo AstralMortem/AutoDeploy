@@ -6,10 +6,8 @@ from autodeploy.projects.core.application.commands import (
 from autodeploy.projects.core.application.exceptions import DuplicateVariables
 from autodeploy.projects.core.application.ports import IProjectsUnitOfWork
 from autodeploy.projects.core.application.queries import ListVariablesQuery, VariableResultDTO
-from autodeploy.projects.core.application.services import get_application
-from autodeploy.projects.core.domain.entities import Variable
+from autodeploy.projects.core.application.services import get_application, store_variable
 from autodeploy.projects.core.domain.env_file import parse_env
-from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.shared.core.application.handlers import CommandHandler, QueryHandler
 from autodeploy.shared.core.application.ports.cipher import ICipher
 
@@ -33,29 +31,6 @@ class ListVariablesQueryHandler(QueryHandler[ListVariablesQuery, list[VariableRe
             ]
 
 
-async def _store(
-    uow: IProjectsUnitOfWork,
-    cipher: ICipher,
-    application_id: ApplicationID,
-    existing: Variable | None,
-    item: VariableInput,
-) -> None:
-    value = None if item.value is None else cipher.encrypt(item.value)
-    if existing is None:
-        await uow.variables.add(
-            Variable.create(
-                application_id=application_id,
-                name=item.name,
-                value=value,
-                is_secret=item.is_secret,
-                is_build=item.is_build,
-            )
-        )
-    else:
-        existing.change(value=value, is_secret=item.is_secret, is_build=item.is_build)
-        await uow.variables.update(existing)
-
-
 class ReplaceVariablesCommandHandler(CommandHandler[ReplaceVariablesCommand, None]):
     """Makes the stored variables equal the given ones."""
 
@@ -73,7 +48,9 @@ class ReplaceVariablesCommandHandler(CommandHandler[ReplaceVariablesCommand, Non
             for name in existing.keys() - set(names):
                 await self._uow.variables.delete(existing[name])
             for item in cmd.variables:
-                await _store(self._uow, self._cipher, cmd.application_id, existing.get(item.name), item)
+                await store_variable(
+                    self._uow, self._cipher, cmd.application_id, existing.get(item.name), item
+                )
             await self._uow.commit()
 
 
@@ -94,6 +71,6 @@ class ImportVariablesCommandHandler(CommandHandler[ImportVariablesCommand, int])
                 item = VariableInput(
                     name=name, value=value, is_secret=cmd.is_secret, is_build=row is not None and row.is_build
                 )
-                await _store(self._uow, self._cipher, cmd.application_id, row, item)
+                await store_variable(self._uow, self._cipher, cmd.application_id, row, item)
             await self._uow.commit()
         return len(parsed)

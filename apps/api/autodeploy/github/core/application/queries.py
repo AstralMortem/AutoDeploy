@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from autodeploy.github.core.domain.entities import Installation, InstallationID, WebhookEvent
+from autodeploy.projects.core.domain.ids import EnvironmentID
 from autodeploy.shared.core.application.queries import Query, QueryResultDTO
 
 
@@ -33,6 +34,17 @@ class ReadBlueprintQuery(Query):
     installation_id: InstallationID
     repository: str
     branch: str
+
+
+@dataclass(slots=True, frozen=True)
+class GetEnvironmentContentQuery(Query):
+    environment_id: EnvironmentID
+
+
+@dataclass(slots=True, frozen=True)
+class EnvironmentContentDTO(QueryResultDTO):
+    services: list[str]
+    applications: dict[str, set[str]]  # the names of their variables
 
 
 @dataclass(slots=True, frozen=True)
