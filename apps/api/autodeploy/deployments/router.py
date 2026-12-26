@@ -11,10 +11,11 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
 from autodeploy.core.db import Db, session_scope
+from autodeploy.core.errors import AppError
 from autodeploy.deployments import service
 from autodeploy.deployments.models import IN_PROGRESS, Deployment, DeploymentLog
 from autodeploy.identity.auth import CurrentUser, current_user
-from autodeploy.projects.schemas import EnvironmentRef
+from autodeploy.projects.schemas import EnvironmentRef, GitRef
 from autodeploy.projects.service import get_application
 
 router = APIRouter(tags=["deployments"], dependencies=[Depends(current_user)])
@@ -36,12 +37,20 @@ class DeploymentOut(BaseModel):
     trigger: str
     created_by: str
     image: str | None
+    ref: str | None
+    commit_sha: str | None
+    commit_message: str | None
     error: str | None
     rollback_of: UUID | None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
     application: DeploymentApp
+
+
+class DeployIn(BaseModel):
+    # A branch, tag or full commit id; empty deploys the configured branch.
+    ref: GitRef | None = None
 
 
 @router.get("/deployments")
@@ -57,9 +66,18 @@ async def list_deployments(
 
 
 @router.post("/applications/{application_id}/deployments", status_code=202)
-async def deploy(application_id: UUID, user: CurrentUser, db: Db) -> DeploymentOut:
+async def deploy(
+    application_id: UUID, user: CurrentUser, db: Db, body: DeployIn | None = None
+) -> DeploymentOut:
     application = await get_application(db, application_id)
-    row = await service.create_deployment(db, application, trigger="manual", created_by=user.email)
+    commit = None
+    if body and body.ref:
+        if application.source == "image":
+            raise AppError("This application deploys an image, which has no commits")
+        commit = service.CommitInfo(ref=body.ref)
+    row = await service.create_deployment(
+        db, application, trigger="manual", created_by=user.email, commit=commit
+    )
     return DeploymentOut.model_validate(row)
 
 

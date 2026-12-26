@@ -15,6 +15,7 @@ from autodeploy.core.errors import AppError
 from autodeploy.core.jobs import Job, JobContext, job
 from autodeploy.deployments.logs import DeploymentLogger
 from autodeploy.deployments.models import IN_PROGRESS, Deployment
+from autodeploy.deployments.service import report
 from autodeploy.infrastructure.containers import APP_LABEL, attach_platform, container_spec
 from autodeploy.infrastructure.docker import DockerEngine, get_docker
 from autodeploy.projects.schemas import AppConfig
@@ -115,6 +116,8 @@ class DeploymentRun:
             row = await session.get_one(Deployment, self.deployment.id)
             row.move_to(status)
             row.image = self.deployment.image
+            if status == "deploying":
+                await report(session, row)
         self.output.stage = status
 
     async def is_live(self) -> bool:
@@ -128,11 +131,14 @@ class DeploymentRun:
             row = await session.get_one(Deployment, self.deployment.id)
             row.error = error
             row.move_to(status)
+            await report(session, row)
 
     async def _resolve_image(self) -> str:
         if self.deployment.image:
             self.output.write(f"Using existing image {self.deployment.image}")
             return self.deployment.image
+        if self.config.source != "image":
+            raise DeploymentError("Building from source arrives with the build engine")
         assert self.config.image  # guaranteed by AppConfig
         self.output.write(f"Pulling {self.config.image}")
         await self.docker.pull(self.config.image, self.output.write)
@@ -203,6 +209,7 @@ class DeploymentRun:
             row = await session.get_one(Deployment, self.deployment.id)
             row.move_to("active")
             row.application.runtime_status = "running"
+            await report(session, row)
         await remove_previous(self.docker, self.deployment)
 
     async def undo(self) -> None:

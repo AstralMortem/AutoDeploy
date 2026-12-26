@@ -15,6 +15,7 @@ from autodeploy.core.db import Db
 from autodeploy.core.errors import AppError
 from autodeploy.core.logging import configure_logging
 from autodeploy.deployments.router import router as deployments_router
+from autodeploy.github.router import router as github_router
 from autodeploy.identity.auth import current_user
 from autodeploy.identity.router import router as identity_router
 from autodeploy.infrastructure.router import router as infrastructure_router
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
         deployments_router,
         projects_router,
         resources_router,
+        github_router,
     ):
         api.include_router(router)
     app.include_router(api)
