@@ -16,6 +16,9 @@ class Config(BaseSettings):
     setup_token: str = ""
     web_dir: Path = Path("/app/web")
     traefik_dir: Path = Path("/etc/traefik/dynamic")
+    docker_socket: str = "/var/run/docker.sock"
+    # Name of the worker's own container; empty when it runs directly on the host (tests, development).
+    worker_container: str = ""
     log_level: str = "INFO"
 
 

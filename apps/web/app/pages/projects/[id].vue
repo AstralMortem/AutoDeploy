@@ -1,0 +1,131 @@
+<script setup lang="ts">
+import type { Environment, Project } from '~/utils/types'
+
+const route = useRoute()
+const id = route.params.id as string
+const { data: project, refresh, error } = await useApi<Project>(`/projects/${id}`)
+if (error.value) throw createError({ statusCode: 404, message: 'Project not found', fatal: true })
+usePolling(refresh, 5_000)
+
+const selected = ref((route.query.environment as string) || project.value!.environments[0]?.id)
+const environment = computed(() => project.value!.environments.find(item => item.id === selected.value))
+const tabs = computed(() => project.value!.environments.map(item => ({ label: item.name, value: item.id, icon: 'i-lucide-layers' })))
+
+const adding = ref(false)
+const name = ref('')
+const { pending, run } = useAction()
+
+async function addEnvironment() {
+  await run(async () => {
+    const created = await api<Environment>(`/projects/${id}/environments`, { method: 'POST', body: { name: name.value } })
+    await refresh()
+    selected.value = created.id
+    adding.value = false
+    name.value = ''
+  })
+}
+
+async function removeEnvironment() {
+  await api(`/environments/${selected.value}`, { method: 'DELETE' })
+  await refresh()
+  selected.value = project.value!.environments[0]?.id
+}
+
+async function removeProject() {
+  await api(`/projects/${id}`, { method: 'DELETE' })
+  await navigateTo('/projects')
+}
+
+const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status', header: 'Status' }, { accessorKey: 'port', header: 'Port' }]
+</script>
+
+<template>
+  <AppPage :title="project!.name">
+    <template #actions>
+      <ConfirmButton
+        title="Delete project"
+        description="Only possible once its applications are deleted."
+        label="Delete"
+        :phrase="project!.name"
+        :action="removeProject"
+      />
+    </template>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <UTabs
+        v-model="selected"
+        :items="tabs"
+        :content="false"
+        aria-label="Environments"
+      />
+      <UPopover v-model:open="adding">
+        <UButton
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-plus"
+          label="Environment"
+        />
+        <template #content>
+          <form
+            class="flex gap-2 p-3"
+            @submit.prevent="addEnvironment"
+          >
+            <UInput
+              v-model="name"
+              placeholder="staging"
+              aria-label="Environment name"
+              pattern="[a-z]([a-z0-9\-]{0,38}[a-z0-9])?"
+              title="Lowercase letters, digits and dashes"
+              required
+              autofocus
+            />
+            <UButton
+              type="submit"
+              label="Add"
+              :loading="pending"
+            />
+          </form>
+        </template>
+      </UPopover>
+      <ConfirmButton
+        v-if="environment"
+        title="Delete environment"
+        description="Only possible once its applications are deleted."
+        :action="removeEnvironment"
+      />
+    </div>
+
+    <template v-if="environment">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-highlighted">
+          Applications in {{ environment.name }}
+        </h2>
+        <UButton
+          icon="i-lucide-plus"
+          label="New application"
+          :to="`/applications/new?environment=${environment.id}`"
+        />
+      </div>
+      <UTable
+        :data="environment.applications"
+        :columns="columns"
+        empty="No applications yet"
+      >
+        <template #name-cell="{ row }">
+          <ULink
+            :to="`/applications/${row.original.id}`"
+            class="font-medium text-highlighted"
+          >
+            {{ row.original.name }}
+          </ULink>
+        </template>
+        <template #status-cell="{ row }">
+          <StatusBadge :status="row.original.deleting ? 'deleting' : row.original.runtime_status" />
+        </template>
+        <template #port-cell="{ row }">
+          {{ row.original.port ?? 'none (worker)' }}
+        </template>
+      </UTable>
+    </template>
+  </AppPage>
+</template>

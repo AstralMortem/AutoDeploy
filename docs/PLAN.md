@@ -20,7 +20,7 @@ no destructive cleanup without a dependency check.
 |---|---|---|
 | 0 Architecture | `phase/0-architecture` | done |
 | 1 Foundation: auth, setup, settings, compose, install | `phase/1-foundation` | done |
-| 2 Projects, environments, apps, variables, container deploys | `phase/2-projects-apps` | todo |
+| 2 Projects, environments, apps, variables, container deploys | `phase/2-projects-apps` | done |
 | 3 Shared Postgres / Redis / RabbitMQ | `phase/3-shared-infrastructure` | todo |
 | 4 GitHub App, webhooks | `phase/4-github` | todo |
 | 5 Build engine, rollback | `phase/5-build-engine` | todo |

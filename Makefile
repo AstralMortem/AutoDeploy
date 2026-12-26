@@ -10,7 +10,7 @@ test-db: ## Throwaway Postgres for tests, kept in memory
 check: test format types ## Everything for the backend: make -j check
 
 test: test-db ## All backend tests, including those that need Docker
-	cd apps/api && uv run pytest -n 4
+	cd apps/api && uv run pytest -n 6 --dist worksteal
 
 format:
 	cd apps/api && uv run ruff format --check . && uv run ruff check .
