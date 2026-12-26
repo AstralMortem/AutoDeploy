@@ -1,0 +1,188 @@
+# Architecture
+
+## Context
+
+```mermaid
+flowchart LR
+  dev([Developer]) -->|browser| P[AutoDeploy on one Linux server]
+  GH[GitHub] -->|webhooks| P
+  P -->|clone, statuses, checks| GH
+  P -.->|optional DNS| CF[Cloudflare]
+  P -->|ACME| LE[Let's Encrypt]
+  U([App users]) -->|HTTPS| P
+```
+
+## Containers
+
+```mermaid
+flowchart TB
+  net([Internet]) --> T[Traefik<br/>:80 :443]
+  T --> API[api<br/>FastAPI + static Nuxt SPA<br/>no Docker socket]
+  API --> DB[(platform Postgres)]
+  W[worker<br/>jobs, reconcile, schedules] --> DB
+  W -->|only socket holder| D[[Docker Engine]]
+  W -->|route files| T
+  W --> BK[BuildKit container<br/>CPU / RAM limits]
+  W --> S[(shared Postgres, Redis, RabbitMQ)]
+  T --> A1[app containers]
+  A1 --> S
+  AL[Alloy] --> OBS[Loki, Prometheus, Tempo, Grafana]
+  A1 -->|OTLP| AL
+  API -->|queries| OBS
+```
+
+`api` and `worker` are two commands of the same image.
+
+## Networks
+
+| Network | Members | Purpose |
+|---|---|---|
+| `ad-control` (internal) | platform Postgres, api, worker | metadata; never reachable from apps |
+| `ad-edge` | Traefik, api, worker | panel routing |
+| `ad-services` (internal) | shared Postgres, Redis, RabbitMQ, worker | provisioning |
+| `ad-env-<id>` | one environment's apps, plus Traefik, Alloy and the shared services | app traffic, isolated per environment |
+| `observability` | observability stack, api, Traefik | telemetry queries, Grafana route |
+
+Only Traefik publishes public ports. The worker re-attaches Traefik, Alloy and the shared services to
+environment networks every 30 s, because recreating a compose container drops those attachments.
+Docker's default address pools allow roughly 30 bridge networks; `install.sh` widens them on a fresh engine.
+
+## Backend modules (`apps/api/autodeploy`)
+
+| Module | Owns |
+|---|---|
+| `core` | config, database, crypto, job queue, errors |
+| `identity` | users, sessions, setup, settings |
+| `projects` | projects, environments, applications, variables |
+| `deployments` | state machine, builds, logs, rollback |
+| `infrastructure` | Docker engine, resource providers, server status |
+| `github` | App, installations, webhooks, previews |
+| `networking` | domains, Traefik files, Cloudflare |
+| `observability` | Loki / Prometheus / Tempo queries, telemetry labels |
+| `operations` | backups, audit, events, cleanup |
+
+Routers validate and authorise; services hold the rules; jobs run in the worker.
+
+## Data model
+
+```mermaid
+erDiagram
+  USER ||--o{ SESSION : has
+  PROJECT ||--o{ ENVIRONMENT : has
+  ENVIRONMENT ||--o{ APPLICATION : has
+  ENVIRONMENT ||--o{ RESOURCE : has
+  APPLICATION ||--o{ VARIABLE : has
+  APPLICATION ||--o{ DOMAIN : has
+  APPLICATION ||--o{ DEPLOYMENT : has
+  APPLICATION ||--o{ RESOURCE_LINK : uses
+  RESOURCE ||--o{ RESOURCE_LINK : "used by"
+  DEPLOYMENT ||--o{ DEPLOYMENT_LOG : writes
+  SETTING { string key PK }
+  JOB { string status }
+  GITHUB_INSTALLATION { bigint id PK }
+  GITHUB_EVENT { string delivery_id PK }
+  BACKUP { string status }
+  AUDIT_EVENT { string action }
+  EVENT { string kind }
+```
+
+- Deleting a project, environment or app cascades to its rows; the API refuses while containers or
+  resources still exist, so cleanup always goes through a worker job first.
+- `resource_link -> resource` is `RESTRICT`: a database in use cannot be deleted.
+- Every variable value is encrypted. Source, build and runtime settings are columns on
+  `application`: always read together, one row per app.
+
+## Deployment lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued
+  queued --> cloning : git source
+  queued --> deploying : prebuilt image or rollback
+  cloning --> building
+  building --> deploying
+  deploying --> health_check
+  health_check --> active
+  active --> superseded : newer deployment active
+  active --> rolled_back : replaced by a rollback
+  queued --> cancelled
+  cloning --> cancelled
+  building --> cancelled
+  deploying --> cancelled
+  health_check --> cancelled
+  cloning --> failed
+  building --> failed
+  deploying --> failed
+  health_check --> failed
+  active --> [*]
+```
+
+- `rolling`: start the new container, wait for health, switch the route, stop the old one. If health
+  fails, the old container never stopped serving.
+- `recreate`: required with volumes. Stop the old container, start the new one; if it fails, the old
+  one is started again. This has downtime.
+
+Zero downtime is only promised for `rolling` with an HTTP health check.
+
+## Sequences
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub
+  participant A as api
+  participant D as Postgres
+  participant W as worker
+  G->>A: push webhook
+  A->>A: verify HMAC
+  A->>D: insert delivery id (unique) + job
+  A-->>G: 202
+  W->>D: claim job (SKIP LOCKED)
+  W->>D: create deployment per matching app
+  W->>G: deployment status in_progress
+  W->>W: clone, build, start, health check
+  W->>D: active, logs
+  W->>G: deployment status success
+```
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as api
+  participant W as worker
+  participant P as shared Postgres
+  U->>A: add Postgres to environment
+  A->>W: job resource.provision
+  W->>P: CREATE ROLE / DATABASE, REVOKE CONNECT FROM PUBLIC
+  W->>A: resource ready, credentials encrypted
+  U->>A: link resource to app
+  Note over W: next deployment injects DATABASE_URL
+```
+
+## API
+
+`/api/v1`: `setup`, `auth`, `users`, `settings`, `projects`, `environments`, `applications`,
+`deployments`, `resources`, `domains`, `github`, `infrastructure`, `observability`, `backups`,
+`events`, `audit`. OpenAPI is served at `/api/docs` to signed-in users only. Live logs use SSE with
+`Last-Event-ID`; state is in Postgres, so any API process can resume a stream.
+
+## Frontend (`apps/web`)
+
+Nuxt 4 in SPA mode with Nuxt UI v4. Pages: overview, projects, application (deployments, variables,
+domains, resources, logs, metrics, settings), deployments, infrastructure, observability, GitHub, settings.
+
+## Install, upgrade, recovery
+
+- `install.sh` is idempotent: it creates missing files and never rewrites an existing `platform.env`.
+- `upgrade.sh`: backup, fetch, build, migrate, restart. Migrations are forward-only; recovery is a restore.
+- A backup holds the platform database, app databases, volumes and `platform.env`, which contains the
+  encryption key. Without the key the secrets in the database are unreadable.
+
+## Profiles
+
+| Profile | Runs | Planned minimum |
+|---|---|---|
+| minimal | Traefik, platform Postgres, api, worker | 1 vCPU, 1 GB |
+| standard | + shared Postgres / Redis / RabbitMQ, observability core | 2 vCPU, 4 GB |
+| full | + GlitchTip, Telegram alert bot | 4 vCPU, 8 GB |
+
+Minimums are estimates until measured; app and build memory comes on top.
