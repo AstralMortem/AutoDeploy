@@ -41,7 +41,7 @@ flowchart TB
 | `ad-edge` | Traefik, api, worker | panel routing |
 | `ad-services` (internal) | shared Postgres, Redis, RabbitMQ, worker | provisioning |
 | `ad-env-<id>` | one environment's apps, plus Traefik, Alloy and the shared services | app traffic, isolated per environment |
-| `observability` | observability stack, api, Traefik | telemetry queries, Grafana route |
+| `ad-observability` | observability stack, api | telemetry queries; Grafana also joins `ad-edge` |
 
 Only Traefik publishes public ports. The worker re-attaches Traefik, Alloy and the shared services to
 environment networks every 30 s, because recreating a compose container drops those attachments.
@@ -168,7 +168,7 @@ sequenceDiagram
 ## Frontend (`apps/web`)
 
 Nuxt 4 in SPA mode with Nuxt UI v4. Pages: overview, projects, application (deployments, variables,
-domains, resources, logs, metrics, settings), deployments, infrastructure, observability, GitHub, settings.
+domains, resources, logs, metrics, traces, settings), deployments, infrastructure, GitHub, settings.
 
 ## Install, upgrade, recovery
 

@@ -5,7 +5,8 @@
 #   sudo ./scripts/install.sh                  # from a checkout
 #
 # Settings (environment): AUTODEPLOY_HOME=/opt/autodeploy, AUTODEPLOY_REPO=<git url>,
-#   PROFILE=minimal|standard, AUTODEPLOY_REF=main, HTTP_PORT=80, HTTPS_PORT=443
+#   PROFILE=minimal|standard|full, OBSERVABILITY_SRC=<checkout of the observability repository>,
+#   GRAFANA_DOMAIN=<hostname>, AUTODEPLOY_REF=main, HTTP_PORT=80, HTTPS_PORT=443
 set -euo pipefail
 
 HOME_DIR=${AUTODEPLOY_HOME:-/opt/autodeploy}
@@ -89,6 +90,18 @@ write_settings() {
   # minimal: the platform only. standard: also shared Postgres, Redis and RabbitMQ.
   setting COMPOSE_PROFILES "$([[ ${PROFILE:-standard} == minimal ]] || echo services)"
   setting SETUP_TOKEN "$(random 16)"
+  [[ ${PROFILE:-standard} != minimal && -n ${OBSERVABILITY_SRC:-} ]] || return 0
+  [[ -f $OBSERVABILITY_SRC/.build/docker-compose.yml ]] || die "OBSERVABILITY_SRC is not a checkout of the observability repository"
+  setting OBSERVABILITY true
+  setting OBSERVABILITY_SRC "$(cd "$OBSERVABILITY_SRC" && pwd)"
+  setting GRAFANA_DOMAIN "${GRAFANA_DOMAIN:-}"
+  setting GRAFANA_ROOT_URL "${GRAFANA_DOMAIN:+https://}${GRAFANA_DOMAIN:-http://localhost:3003}"
+  setting GRAFANA_ADMIN_PASSWORD "$(random 16)"
+  setting GLITCHTIP_DOMAIN "http://localhost:3004"
+  setting GLITCHTIP_DB_PASSWORD "$(random 24)"
+  setting GLITCHTIP_SECRET_KEY "$(random 32)"
+  setting TELEGRAM_BOT_TOKEN unset  # required by the compose file even when the bot does not run
+  setting TELEGRAM_WEBHOOK_SECRET "$(random 24)"
 }
 
 check_ports() {
@@ -103,6 +116,13 @@ start() {
   say "Building and starting the platform"
   compose build --quiet
   compose up -d --wait --wait-timeout 180 --remove-orphans
+  if grep -q '^OBSERVABILITY=true' "$ENV_FILE"; then
+    say "Starting the observability stack"
+    AUTODEPLOY_ENV=$ENV_FILE "$SOURCE/scripts/observability.sh" up $([[ ${PROFILE:-} != full ]] || echo all) ||
+      warn "the observability stack did not start; the platform works without it"
+  elif [[ ${PROFILE:-standard} != minimal ]]; then
+    warn "no metrics, traces or log history: set OBSERVABILITY_SRC and run this again to add them"
+  fi
 }
 
 compose() { docker compose --project-directory "$SOURCE" --env-file "$ENV_FILE" "$@"; }

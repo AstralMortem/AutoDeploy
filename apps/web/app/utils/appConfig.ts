@@ -13,6 +13,8 @@ export const defaultAppConfig = (): AppConfig => ({
   dockerfile_path: 'Dockerfile',
   build_command: null,
   static_output: 'dist',
+  metrics_port: null,
+  metrics_path: '/metrics',
   start_command: null,
   port: 8000,
   health_path: null,
