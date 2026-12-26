@@ -1,6 +1,8 @@
 import datetime as dt
 import subprocess
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,19 +14,24 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select
 
-from autodeploy.core.config import get_config
-from autodeploy.core.db import session_scope, utcnow
-from autodeploy.core.jobs import Job, enqueue
-from autodeploy.identity.settings import save
-from autodeploy.infrastructure.status import ServerStatus, read_status
-from autodeploy.operations import backups
-from autodeploy.operations import jobs as operations
 from autodeploy.operations.cli import after_restore
-from autodeploy.operations.models import Event
-from autodeploy.projects.models import Application
-from autodeploy.resources.models import Resource
-from autodeploy.resources.providers import PROVIDERS
-from autodeploy.resources.status import ServicesStatus, ServiceStatus
+from autodeploy.operations.core.application.handlers import backups as backup_handlers
+from autodeploy.operations.infrastructure import backups
+from autodeploy.operations.infrastructure.certificates import certificate_problem
+from autodeploy.operations.infrastructure.orm import EventORM
+from autodeploy.operations.presentation import jobs as operations
+from autodeploy.projects.core.domain.ids import ApplicationID
+from autodeploy.projects.infrastructure.orm import ApplicationORM
+from autodeploy.resources.core.domain.ids import ResourceID
+from autodeploy.resources.core.domain.settings import ServicesStatus, ServiceStatus
+from autodeploy.resources.infrastructure.providers import get_providers
+from autodeploy.runtime.infrastructure.server import HostMonitor
+from autodeploy.shared.core.domain import clock
+from autodeploy.shared.infrastructure.config import get_config
+from autodeploy.shared.infrastructure.db.session import session_scope
+from autodeploy.shared.infrastructure.db.settings import SASettingsStore
+from autodeploy.shared.infrastructure.jobs import JobORM, SAJobQueue
+from autodeploy.unit_of_work import SAUnitOfWork
 from tests.conftest import SERVER
 from tests.helpers import drain, make_app
 
@@ -36,7 +43,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (path / "platform.env").write_text("SECRET_KEY=the-key\n")
     monkeypatch.setattr(get_config(), "home_dir", path)
     monkeypatch.setattr(backups, "PLATFORM_DB", "ad-test-db")
-    monkeypatch.setattr(PROVIDERS["postgres"], "container", "ad-test-db", raising=False)
+    monkeypatch.setattr(get_providers()["postgres"], "container", "ad-test-db", raising=False)
     return path
 
 
@@ -52,17 +59,19 @@ async def status(client: httpx.AsyncClient) -> dict[str, Any]:
 @pytest.mark.docker
 async def test_backup_and_restore(client: httpx.AsyncClient, home: Path) -> None:
     async with session_scope() as session:
-        kinds = {kind: ServiceStatus(installed=True, healthy=True) for kind in PROVIDERS}
-        await save(session, "services", ServicesStatus(services=kinds))
+        kinds = {kind: ServiceStatus(installed=True, healthy=True) for kind in get_providers()}
+        await SASettingsStore(session).put(ServicesStatus(services=kinds))
     volumes = [{"name": "files", "path": "/data"}]
     app = await make_app(client, volumes=volumes, strategy="recreate")
     environment = app["environment"]["id"]
     body = {"name": "main", "kind": "postgres"}
     created = (await client.post(f"/api/v1/environments/{environment}/resources", json=body)).json()
     await drain()
-    async with session_scope() as session:
-        database = (await session.get_one(Resource, UUID(created["id"]))).identifier
-        volume = (await session.get_one(Application, UUID(app["id"]))).volume_name("files")
+    async with SAUnitOfWork() as uow:
+        resource = await uow.resources.get(ResourceID(UUID(created["id"])))
+        application = await uow.applications.get(ApplicationID(UUID(app["id"])))
+    assert resource and application
+    database, volume = resource.identifier, application.volume_name("files")
     helper = ("run", "--rm", "-v", f"{volume}:/data", backups.HELPER_IMAGE)
 
     async def rows() -> list[int]:
@@ -123,7 +132,7 @@ async def test_backup_and_restore(client: httpx.AsyncClient, home: Path) -> None
         assert "checksum" in events[0]["message"]
     finally:
         docker("volume", "rm", volume)
-        await PROVIDERS["postgres"].remove(database)
+        await get_providers()["postgres"].remove(database)
 
 
 async def test_backup_failure_and_retention(
@@ -132,16 +141,16 @@ async def test_backup_failure_and_retention(
     await client.put("/api/v1/backups/settings", json={"hour": None, "keep": 2})
     results: list[str | Exception] = ["1", "2", "3", RuntimeError("no space left"), "4"]
 
-    async def collect(work: Path) -> dict[str, str]:
+    async def collect(self: backups.DiskBackupStore, work: Path, contents: object) -> dict[str, str]:
         result = results.pop(0)
         if isinstance(result, Exception):
             raise result
         (work / "platform.dump").write_text(result)
         return {"platform.dump": "Platform"}
 
-    clock = iter(utcnow() + dt.timedelta(minutes=n) for n in range(5))
-    monkeypatch.setattr(backups, "_collect", collect)
-    monkeypatch.setattr(backups, "utcnow", lambda: next(clock))
+    times = iter(clock.now() + dt.timedelta(minutes=n) for n in range(5))
+    monkeypatch.setattr(backups.DiskBackupStore, "_collect", collect)
+    monkeypatch.setattr(backups, "clock", SimpleNamespace(now=lambda: next(times)))
 
     async def attempt() -> list[str]:
         await client.post("/api/v1/backups")
@@ -165,16 +174,16 @@ async def test_schedule_runs_once_a_day(
 ) -> None:
     async def count() -> int:
         async with session_scope() as session:
-            return len((await session.scalars(select(Job.id).where(Job.kind == "backup.run"))).all())
+            return len((await session.scalars(select(JobORM.id).where(JobORM.kind == "backup.run"))).all())
 
-    now = utcnow()
+    now = clock.now()
     await client.put("/api/v1/backups/settings", json={"hour": (now.hour + 1) % 24})
-    await backups.schedule()
+    await operations.schedule()
     assert await count() == 0
     await client.put("/api/v1/backups/settings", json={"hour": now.hour})
-    monkeypatch.setattr(backups, "utcnow", lambda: now)
-    await backups.schedule()
-    await backups.schedule()
+    monkeypatch.setattr(backup_handlers, "clock", SimpleNamespace(now=lambda: now))
+    await operations.schedule()
+    await operations.schedule()
     assert await count() == 1
 
 
@@ -192,9 +201,9 @@ async def test_alert_opens_once_and_resolves(
     assert "secret-path" not in (await client.get("/api/v1/settings/notifications")).text
 
     async def disk(used: int) -> None:
-        status = read_status().model_dump() | {"disk_total": 100, "disk_used": used}
+        status = replace(HostMonitor(get_config().traefik_dir).read(), disk_total=100, disk_used=used)
         async with session_scope() as session:
-            await save(session, "server_status", ServerStatus(**status))
+            await SASettingsStore(session).put(status)
         await operations.check_alerts()
 
     await disk(50)
@@ -218,7 +227,7 @@ async def test_crash_alert(client: httpx.AsyncClient) -> None:
 
     async def runtime(value: str) -> list[str]:
         async with session_scope() as session:
-            (await session.get_one(Application, UUID(app["id"]))).runtime_status = value
+            (await session.get_one(ApplicationORM, UUID(app["id"]))).runtime_status = value
         await operations.check_alerts()
         return [e["title"] for e in (await client.get("/api/v1/events?open_only=true")).json()]
 
@@ -242,7 +251,7 @@ async def test_audit_log(client: httpx.AsyncClient) -> None:
 def certificate(days: int, name: str) -> bytes:
     key = ec.generate_private_key(ec.SECP256R1())
     subject = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, name)])
-    now = utcnow()
+    now = clock.now()
     builder = x509.CertificateBuilder(
         subject, subject, key.public_key(), 1, now, now + dt.timedelta(days=days)
     )
@@ -250,19 +259,19 @@ def certificate(days: int, name: str) -> bytes:
 
 
 def test_certificate_problems() -> None:
-    assert operations.certificate_problem(certificate(60, "shop.test")) is None
-    assert "expires in" in (operations.certificate_problem(certificate(5, "shop.test")) or "")
-    assert "No certificate" in (operations.certificate_problem(certificate(60, "TRAEFIK DEFAULT CERT")) or "")
+    assert certificate_problem(certificate(60, "shop.test")) is None
+    assert "expires in" in (certificate_problem(certificate(5, "shop.test")) or "")
+    assert "No certificate" in (certificate_problem(certificate(60, "TRAEFIK DEFAULT CERT")) or "")
 
 
 async def test_after_restore_drops_open_work(client: httpx.AsyncClient) -> None:
     app = await make_app(client)
     deployment = (await client.post(f"/api/v1/applications/{app['id']}/deployments")).json()
     async with session_scope() as session:
-        await enqueue(session, "backup.run")
+        await SAJobQueue(session).enqueue("backup.run")
     await after_restore()
     async with session_scope() as session:
-        assert (await session.scalars(select(Job.id))).all() == []
-        assert (await session.scalars(select(Event.id))).all() == []
+        assert (await session.scalars(select(JobORM.id))).all() == []
+        assert (await session.scalars(select(EventORM.id))).all() == []
     found = (await client.get(f"/api/v1/deployments/{deployment['id']}")).json()
     assert (found["status"], found["error"]) == ("failed", "Interrupted by a restore")

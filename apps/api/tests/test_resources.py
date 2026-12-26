@@ -10,11 +10,14 @@ import pytest
 from redis.asyncio import Redis
 from redis.exceptions import NoPermissionError
 
-from autodeploy.core.db import session_scope
-from autodeploy.identity.settings import save
-from autodeploy.resources.providers import PROVIDERS
-from autodeploy.resources.service import linked_variables
-from autodeploy.resources.status import ServicesStatus, ServiceStatus
+from autodeploy.projects.core.domain.ids import ApplicationID
+from autodeploy.resources.core.application.services import linked_variables
+from autodeploy.resources.core.domain.settings import ServicesStatus, ServiceStatus
+from autodeploy.resources.infrastructure.providers import get_providers
+from autodeploy.shared.infrastructure.crypto import get_cipher
+from autodeploy.shared.infrastructure.db.session import session_scope
+from autodeploy.shared.infrastructure.db.settings import SASettingsStore
+from autodeploy.unit_of_work import SAUnitOfWork
 from tests.helpers import drain, make_app
 
 HOSTS = {
@@ -31,10 +34,10 @@ def reachable(url: str) -> str:
     return url
 
 
-@pytest.fixture(params=list(PROVIDERS))
+@pytest.fixture(params=list(get_providers()))
 async def pair(request: pytest.FixtureRequest) -> AsyncIterator[tuple[str, list[dict[str, str]], list[str]]]:
     """Two resources of one kind and the variables their applications would get."""
-    provider = PROVIDERS[request.param]
+    provider = get_providers()[request.param]
     names = [f"r_{uuid4().hex[-12:]}" for _ in range(2)]
     for name in names:
         await provider.provision(name, "first")
@@ -89,10 +92,15 @@ async def test_resources_are_isolated(pair: tuple[str, list[dict[str, str]], lis
             assert (await http.get(f"/users/{my_name}")).json()["tags"] == []
 
 
+async def variables(app: dict[str, Any]) -> dict[str, str]:
+    async with SAUnitOfWork() as uow:
+        return await linked_variables(uow, get_providers(), get_cipher(), ApplicationID(UUID(app["id"])))
+
+
 async def installed() -> None:
     async with session_scope() as session:
-        services = {kind: ServiceStatus(installed=True, healthy=True) for kind in PROVIDERS}
-        await save(session, "services", ServicesStatus(services=services))
+        services = {kind: ServiceStatus(installed=True, healthy=True) for kind in get_providers()}
+        await SASettingsStore(session).put(ServicesStatus(services=services))
 
 
 async def create(client: httpx.AsyncClient, app: dict[str, Any], kind: str) -> str:
@@ -120,14 +128,12 @@ async def test_link_rotate_and_delete(client: httpx.AsyncClient) -> None:
     assert (await client.post(links, json={"resource_id": resource, "scheme": "file"})).status_code == 400
 
     await drain()
-    async with session_scope() as session:
-        before = await linked_variables(session, UUID(app["id"]))
+    before = await variables(app)
     assert before["DATABASE_URL"].startswith("postgresql+asyncpg://r_")
 
     await client.post(f"/api/v1/resources/{resource}/rotate")
     await drain()
-    async with session_scope() as session:
-        after = await linked_variables(session, UUID(app["id"]))
+    after = await variables(app)
     assert after != before
     await (await asyncpg.connect(reachable(after["DATABASE_URL"]).replace("+asyncpg", ""))).close()
 

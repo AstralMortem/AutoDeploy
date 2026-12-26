@@ -1,0 +1,93 @@
+"""Steps that several use cases share, also those of other modules. They run in the caller's
+transaction and never commit."""
+
+from typing import Any
+
+from autodeploy.identity.core.domain.settings import PlatformSettings
+from autodeploy.networking.core.application.services import add_domain, remove_domain
+from autodeploy.projects.core.application.exceptions import (
+    ApplicationNotFound,
+    EnvironmentInUse,
+    EnvironmentNotFound,
+    NameTaken,
+)
+from autodeploy.projects.core.application.ports import IApplicationsUnitOfWork, IProjectsUnitOfWork
+from autodeploy.projects.core.domain.entities import Application, Environment, Project
+from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID
+from autodeploy.projects.core.domain.repository import IEnvironmentRepository, IVariableRepository
+from autodeploy.projects.core.domain.value_objects import AppConfig
+from autodeploy.shared.core.application.ports.cipher import ICipher
+from autodeploy.shared.core.domain import clock
+
+
+async def get_application(uow: IApplicationsUnitOfWork, id: ApplicationID) -> Application:
+    application = await uow.applications.get(id)
+    if application is None or application.deleting:
+        raise ApplicationNotFound("Application not found")
+    return application
+
+
+async def get_environment(environments: IEnvironmentRepository, id: EnvironmentID) -> Environment:
+    environment = await environments.get(id)
+    if environment is None:
+        raise EnvironmentNotFound("Environment not found")
+    return environment
+
+
+async def create_environment(uow: IProjectsUnitOfWork, project: Project, name: str) -> Environment:
+    if await uow.environments.is_name_taken(project.id, name):
+        raise NameTaken(f"An environment named {name} already exists")
+    environment = Environment.create(project=project, name=name)
+    await uow.environments.add(environment)
+    return environment
+
+
+async def delete_environment(uow: IProjectsUnitOfWork, environment: Environment) -> None:
+    if environment.is_preview and not environment.is_expired:
+        environment.expire(clock.now())  # the github module deletes everything in it
+        await uow.environments.update(environment)
+        return
+    if await uow.environments.has_previews(environment.id):
+        raise EnvironmentInUse(f"Delete the pull request previews of {environment.name} first")
+    if applications := await uow.applications.list_in([environment.id]):
+        names = ", ".join(application.name for application in applications)
+        raise EnvironmentInUse(f"Delete the applications in {environment.name} first: {names}")
+    if await uow.resources.list_in(environment.id):
+        raise EnvironmentInUse(f"Delete the databases and queues in {environment.name} first")
+    await uow.environments.delete(environment)
+    await uow.jobs.enqueue("environment.cleanup", {"network": environment.network}, max_attempts=5)
+
+
+async def create_application(
+    uow: IProjectsUnitOfWork, environment: Environment, name: str, config: AppConfig
+) -> Application:
+    if await uow.applications.is_name_taken(environment.id, name):
+        raise NameTaken(f"An application named {name} already exists in {environment.name}")
+    application = Application.create(environment=environment, name=name, config=config)
+    await uow.applications.add(application)
+    settings = await uow.settings.get(PlatformSettings)
+    if application.config.port and settings and settings.apps_domain:
+        await add_domain(uow, application, None, https=True)
+    return application
+
+
+async def delete_application(
+    uow: IProjectsUnitOfWork, application: Application, delete_volumes: bool
+) -> None:
+    application.mark_deleting()
+    await uow.applications.update(application)
+    # Now, not by cascade: their DNS records have to go too.
+    for domain in await uow.domains.list_for(application.id):
+        await remove_domain(uow, domain)
+    payload = {"application_id": str(application.id), "delete_volumes": delete_volumes}
+    await uow.jobs.enqueue("application.delete", payload, key=f"app:{application.id}", max_attempts=5)
+
+
+async def snapshot_variables(
+    variables: IVariableRepository, cipher: ICipher, application_id: ApplicationID
+) -> dict[str, dict[str, Any]]:
+    """Decrypted values, for deployments only."""
+    return {
+        row.name: {"value": cipher.decrypt(row.value), "secret": row.is_secret, "build": row.is_build}
+        for row in await variables.list_for(application_id)
+    }

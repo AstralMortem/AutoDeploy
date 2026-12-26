@@ -1,0 +1,232 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from autodeploy.operations.core.application.commands import (
+    RequestRestoreCommand,
+    RestoreBackupCommand,
+    RunBackupCommand,
+    SaveBackupSettingsCommand,
+    ScheduleBackupCommand,
+    StartBackupCommand,
+)
+from autodeploy.operations.core.application.exceptions import BackupNotFound, NotRestorable, RestoreFailed
+from autodeploy.operations.core.application.ports import (
+    BackupContents,
+    IBackupStore,
+    IOperationsUnitOfWork,
+)
+from autodeploy.operations.core.application.queries import BackupStatusDTO, GetBackupStatusQuery
+from autodeploy.operations.core.application.services import emit, set_alert
+from autodeploy.operations.core.domain.enums import EventLevel
+from autodeploy.operations.core.domain.settings import Backup, BackupItem, BackupList, BackupSettings
+from autodeploy.projects.core.domain.ids import ApplicationID
+from autodeploy.resources.core.application.ports import Providers
+from autodeploy.resources.core.domain.enums import ResourceKind
+from autodeploy.runtime.core.application.ports import IContainerEngine
+from autodeploy.shared.core.application.handlers import CommandHandler, QueryHandler
+from autodeploy.shared.core.application.ports.cipher import ICipher
+from autodeploy.shared.core.domain import clock
+
+ALERT = "backup"  # also the key that keeps backup jobs from running at the same time
+FAILED = "Backup failed"
+LINK = "/settings"
+
+
+class GetBackupStatusQueryHandler(QueryHandler[GetBackupStatusQuery, BackupStatusDTO]):
+    def __init__(self, uow: IOperationsUnitOfWork) -> None:
+        self._uow = uow
+
+    async def handle(self, query: GetBackupStatusQuery) -> BackupStatusDTO:
+        async with self._uow:
+            return BackupStatusDTO(
+                settings=await self._uow.settings.get(BackupSettings) or BackupSettings(),
+                backups=(await self._uow.settings.get(BackupList) or BackupList()).items,
+                running=await self._uow.jobs.has_open("backup.run", "backup.restore"),
+            )
+
+
+class SaveBackupSettingsCommandHandler(CommandHandler[SaveBackupSettingsCommand, None]):
+    def __init__(self, uow: IOperationsUnitOfWork) -> None:
+        self._uow = uow
+
+    async def handle(self, cmd: SaveBackupSettingsCommand) -> None:
+        async with self._uow:
+            await self._uow.settings.put(cmd.settings)
+            await self._uow.commit()
+
+
+class StartBackupCommandHandler(CommandHandler[StartBackupCommand, None]):
+    def __init__(self, uow: IOperationsUnitOfWork) -> None:
+        self._uow = uow
+
+    async def handle(self, cmd: StartBackupCommand) -> None:
+        async with self._uow:
+            await self._uow.jobs.enqueue("backup.run", key=ALERT)
+            await self._uow.commit()
+
+
+class RequestRestoreCommandHandler(CommandHandler[RequestRestoreCommand, None]):
+    def __init__(self, uow: IOperationsUnitOfWork) -> None:
+        self._uow = uow
+
+    async def handle(self, cmd: RequestRestoreCommand) -> None:
+        async with self._uow:
+            known = await self._uow.settings.get(BackupList) or BackupList()
+            backup = known.find(cmd.name)
+            item = backup.item(cmd.path) if backup else None
+            if item is None:
+                raise BackupNotFound("This backup does not exist")
+            if not (item.is_database or item.is_volume):
+                raise NotRestorable("The platform itself is restored with scripts/restore.sh")
+            payload = {"name": cmd.name, "path": cmd.path}
+            await self._uow.jobs.enqueue("backup.restore", payload, key=ALERT)
+            await self._uow.commit()
+
+
+async def _publish(uow: IOperationsUnitOfWork, store: IBackupStore) -> None:
+    items = await store.list_all()
+    async with uow:
+        await uow.settings.put(BackupList(items=items))
+        await uow.commit()
+
+
+class RunBackupCommandHandler(CommandHandler[RunBackupCommand, str]):
+    """Worker only. Returns the name of the backup."""
+
+    def __init__(self, uow: IOperationsUnitOfWork, store: IBackupStore, engine: IContainerEngine) -> None:
+        self._uow = uow
+        self._store = store
+        self._engine = engine
+
+    async def handle(self, cmd: RunBackupCommand) -> str:
+        try:
+            backup = await self._store.create(await self._contents())
+        except Exception as error:
+            async with self._uow:
+                await set_alert(self._uow, ALERT, str(error), FAILED, LINK)
+                await self._uow.commit()
+            raise
+        async with self._uow:
+            settings = await self._uow.settings.get(BackupSettings) or BackupSettings()
+            await set_alert(self._uow, ALERT, None, FAILED, LINK)
+            await self._uow.commit()
+        # Only after a success, so failing backups never push out the good ones.
+        for old in (await self._store.list_all())[settings.keep :]:
+            await self._store.remove(old)
+        await _publish(self._uow, self._store)
+        return backup.name
+
+    async def _contents(self) -> BackupContents:
+        async with self._uow:
+            resources = await self._uow.resources.list_ready(ResourceKind.POSTGRES)
+            applications = await self._uow.applications.list_all()
+        existing = await self._engine.volumes()
+        return BackupContents(
+            databases={
+                item.identifier: f"Database {item.name} ({item.environment.place})" for item in resources
+            },
+            volumes={
+                volume: f"Volume {name} of {application.label}"
+                for application in applications
+                if not application.deleting
+                for name, volume in application.volume_names.items()
+                if volume in existing  # otherwise it was never deployed
+            },
+        )
+
+
+class RestoreBackupCommandHandler(CommandHandler[RestoreBackupCommand, None]):
+    """Worker only. Puts one database or volume back. The applications using it are stopped meanwhile."""
+
+    def __init__(
+        self,
+        uow: IOperationsUnitOfWork,
+        store: IBackupStore,
+        engine: IContainerEngine,
+        providers: Providers,
+        cipher: ICipher,
+    ) -> None:
+        self._uow = uow
+        self._store = store
+        self._engine = engine
+        self._providers = providers
+        self._cipher = cipher
+
+    async def handle(self, cmd: RestoreBackupCommand) -> None:
+        backup = BackupList(await self._store.list_all()).find(cmd.name)
+        item = backup.item(cmd.path) if backup else None
+        if backup is None or item is None:
+            raise RestoreFailed("This backup no longer exists")
+        try:
+            if not await self._store.is_intact(backup, item):
+                raise RestoreFailed(f"{item.path} is damaged: its checksum does not match")
+            if item.is_database:
+                await self._restore_database(backup, item)
+            else:
+                await self._restore_volume(backup, item)
+        except Exception as error:
+            await self._emit(EventLevel.ERROR, f"Restore failed: {item.label}", str(error))
+            raise
+        await self._emit(EventLevel.INFO, f"Restored: {item.label}", f"From the backup {backup.name}")
+
+    async def _emit(self, level: EventLevel, title: str, message: str) -> None:
+        async with self._uow:
+            await emit(self._uow, level, title, message, LINK)
+            await self._uow.commit()
+
+    async def _restore_database(self, backup: Backup, item: BackupItem) -> None:
+        name = item.path.removeprefix("databases/").removesuffix(".dump")
+        async with self._uow:
+            resource = await self._uow.resources.get_by_identifier(ResourceKind.POSTGRES, name)
+        if resource is None:
+            raise RestoreFailed("The database resource does not exist any more")
+        async with self._paused({user.id for user in resource.users}):
+            await self._store.restore_database(backup, item, name)
+            # Access rights of the new database.
+            await self._providers[resource.kind].provision(name, self._cipher.decrypt(resource.password))
+
+    async def _restore_volume(self, backup: Backup, item: BackupItem) -> None:
+        volume = item.path.removeprefix("volumes/").removesuffix(".tar.gz")
+        async with self._uow:
+            applications = await self._uow.applications.list_all()
+        owner = next((item for item in applications if volume in item.volume_names.values()), None)
+        if owner is None:
+            raise RestoreFailed("The application's volume does not exist any more")
+        async with self._paused({owner.id}):
+            await self._store.restore_volume(backup, item, volume)
+
+    @asynccontextmanager
+    async def _paused(self, application_ids: set[ApplicationID]) -> AsyncIterator[None]:
+        running = [
+            container.id
+            for application_id in application_ids
+            for container in await self._engine.application_containers(application_id)
+            if container.is_running
+        ]
+        try:
+            for container in running:
+                await self._engine.stop(container)
+            yield
+        finally:
+            for container in running:
+                await self._engine.start(container)
+
+
+class ScheduleBackupCommandHandler(CommandHandler[ScheduleBackupCommand, None]):
+    """Worker only. Starts the backup of the day, and keeps the published list current."""
+
+    def __init__(self, uow: IOperationsUnitOfWork, store: IBackupStore) -> None:
+        self._uow = uow
+        self._store = store
+
+    async def handle(self, cmd: ScheduleBackupCommand) -> None:
+        await _publish(self._uow, self._store)
+        now = clock.now()
+        async with self._uow:
+            settings = await self._uow.settings.get(BackupSettings) or BackupSettings()
+            if not settings.is_due(now):
+                return
+            this_hour = now.replace(minute=0, second=0, microsecond=0)
+            if not await self._uow.jobs.has_created_since("backup.run", this_hour):
+                await self._uow.jobs.enqueue("backup.run", key=ALERT, max_attempts=2)
+                await self._uow.commit()

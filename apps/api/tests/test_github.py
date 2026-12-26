@@ -10,15 +10,16 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import select
 
-from autodeploy.core.db import session_scope
-from autodeploy.core.jobs import enqueue
-from autodeploy.deployments.models import Deployment
-from autodeploy.github import client as github
-from autodeploy.github.models import GitHubInstallation
-from autodeploy.github.previews import sweep
-from autodeploy.identity.settings import save
-from autodeploy.resources.providers import PROVIDERS
-from autodeploy.resources.status import ServicesStatus, ServiceStatus
+from autodeploy.deployments.infrastructure.orm import DeploymentORM
+from autodeploy.github.infrastructure.client import get_github
+from autodeploy.github.infrastructure.orm import GitHubInstallationORM
+from autodeploy.github.presentation.jobs import sweep
+from autodeploy.resources.core.domain.enums import ResourceKind
+from autodeploy.resources.core.domain.settings import ServicesStatus, ServiceStatus
+from autodeploy.resources.infrastructure.providers import get_providers
+from autodeploy.shared.infrastructure.db.session import session_scope
+from autodeploy.shared.infrastructure.db.settings import SASettingsStore
+from autodeploy.shared.infrastructure.jobs import SAJobQueue
 from tests.helpers import drain, make_app
 
 SECRET = "hook-secret"
@@ -64,8 +65,8 @@ class FakeGitHub:
 async def fake(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     """A connected GitHub App with one installation."""
     fake = FakeGitHub()
-    monkeypatch.setattr(github, "call", fake.call)
-    monkeypatch.setattr(github, "_tokens", {})
+    monkeypatch.setattr(get_github(), "call", fake.call)
+    monkeypatch.setattr(get_github(), "_tokens", {})
     settings = {"platform_name": "AD", "platform_domain": "panel.test"}
     await client.put("/api/v1/settings", json=settings)
     start = (await client.post("/api/v1/github/manifest")).json()
@@ -146,8 +147,8 @@ async def test_reports_reuse_the_github_deployment(client: httpx.AsyncClient, fa
     await send(client, "push", push())
     await drain()
     async with session_scope() as session:
-        deployment = (await session.scalars(Deployment.__table__.select())).one()
-        await enqueue(session, "github.report", {"deployment_id": str(deployment)})
+        deployment = (await session.scalars(select(DeploymentORM.id))).one()
+        await SAJobQueue(session).enqueue("github.report", {"deployment_id": str(deployment)})
     await drain()
     created = [path for _, path, _ in fake.calls if path == "/repos/acme/shop/deployments"]
     assert len(created) == 1
@@ -167,7 +168,7 @@ async def test_installation_and_rename_events(client: httpx.AsyncClient, fake: F
     await drain()
     assert (await client.get(f"/api/v1/applications/{app['id']}")).json()["repository"] == "acme/store"
     async with session_scope() as session:
-        assert await session.get(GitHubInstallation, 42) is None
+        assert await session.get(GitHubInstallationORM, 42) is None
 
 
 @pytest.mark.parametrize(
@@ -211,10 +212,13 @@ async def previews(client: httpx.AsyncClient, app: dict[str, Any]) -> list[dict[
 async def test_preview_lifecycle(
     client: httpx.AsyncClient, fake: FakeGitHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("autodeploy.resources.jobs.PROVIDERS", {"postgres": FakeProvider()})
+    monkeypatch.setattr(
+        "autodeploy.resources.presentation.jobs.get_providers",
+        lambda: {ResourceKind.POSTGRES: FakeProvider()},
+    )
     async with session_scope() as session:
-        kinds = {kind: ServiceStatus(installed=True, healthy=True) for kind in PROVIDERS}
-        await save(session, "services", ServicesStatus(services=kinds))
+        kinds = {kind: ServiceStatus(installed=True, healthy=True) for kind in get_providers()}
+        await SASettingsStore(session).put(ServicesStatus(services=kinds))
     app = await make_app(client, **GITHUB, branch="main")
     environment = app["environment"]["id"]
     other = {"name": "cache-ui", "image": "nginx:alpine", "port": 80}
@@ -297,8 +301,8 @@ async def test_check_runs(client: httpx.AsyncClient, fake: FakeGitHub) -> None:
     await send(client, "push", push())
     await drain()
     async with session_scope() as session:
-        deployment_id = await session.scalar(select(Deployment.id))
-        await enqueue(session, "github.report", {"deployment_id": str(deployment_id)})
+        deployment_id = await session.scalar(select(DeploymentORM.id))
+        await SAJobQueue(session).enqueue("github.report", {"deployment_id": str(deployment_id)})
     await drain()
     checks = [(method, body) for method, path, body in fake.calls if "/check-runs" in path]
     assert [method for method, _ in checks][:1] == ["POST"]

@@ -6,11 +6,14 @@ from uuid import UUID
 import httpx
 import pytest
 
-from autodeploy.core.config import get_config
-from autodeploy.core.db import session_scope
-from autodeploy.deployments.models import Deployment
-from autodeploy.networking import cloudflare, verify
-from autodeploy.networking.jobs import reconcile_routes, sync_platform_routes, verify_pending
+from autodeploy.deployments.core.domain.enums import DeploymentStatus
+from autodeploy.deployments.core.domain.ids import DeploymentID
+from autodeploy.networking.infrastructure.cloudflare import CloudflareDns
+from autodeploy.networking.infrastructure.verifier import PATH, HttpDomainVerifier
+from autodeploy.networking.presentation.jobs import reconcile_routes, sync_platform_routes, verify_pending
+from autodeploy.networking.presentation.providers import get_verifier
+from autodeploy.shared.infrastructure.config import get_config
+from autodeploy.unit_of_work import SAUnitOfWork
 from tests.helpers import drain, make_app
 
 
@@ -19,10 +22,10 @@ def reachable(monkeypatch: pytest.MonkeyPatch) -> set[str]:
     """Hostnames that lead to this server."""
     hosts: set[str] = set()
 
-    async def check(hostname: str, server_ip: str | None) -> str:
+    async def check(self: HttpDomainVerifier, hostname: str, server_ip: str | None) -> str:
         return "" if hostname in hosts else "No DNS record yet"
 
-    monkeypatch.setattr(verify, "check", check)
+    monkeypatch.setattr(HttpDomainVerifier, "check", check)
     return hosts
 
 
@@ -35,9 +38,12 @@ async def live_app(client: httpx.AsyncClient, **config: Any) -> tuple[dict[str, 
     """An application with a live deployment, without starting a container."""
     app = await make_app(client, **config)
     created = (await client.post(f"/api/v1/applications/{app['id']}/deployments")).json()
-    async with session_scope() as session:
-        deployment = await session.get_one(Deployment, UUID(created["id"]))
-        deployment.status = "active"
+    async with SAUnitOfWork() as uow:
+        deployment = await uow.deployments.get(DeploymentID(UUID(created["id"])))
+        assert deployment
+        deployment.status = DeploymentStatus.ACTIVE
+        await uow.deployments.update(deployment)
+        await uow.commit()
         return app, deployment.container
 
 
@@ -108,7 +114,7 @@ async def test_panel_stays_on_ip_until_domain_works(client: httpx.AsyncClient, r
     assert config and "platform" not in config["routers"]
     assert config["routers"]["platform-0-tls"]["rule"] == "Host(`panel.example.com`)"
     # The well-known path that verification depends on.
-    assert (await client.get(verify.PATH)).text == verify.fingerprint()
+    assert (await client.get(PATH)).text == get_verifier().fingerprint()
 
 
 async def test_grafana_route(
@@ -136,7 +142,7 @@ async def test_cloudflare_records(
     calls: list[tuple[str, str]] = []
     records: list[dict[str, str]] = []
 
-    async def call(token: str, method: str, path: str, **options: Any) -> Any:
+    async def call(self: CloudflareDns, token: str, method: str, path: str, **options: Any) -> Any:
         assert token == "cf-token-value"
         calls.append((method, path))
         if path == "/zones":
@@ -146,7 +152,7 @@ async def test_cloudflare_records(
             return records
         return {"id": "r1"}
 
-    monkeypatch.setattr(cloudflare, "call", call)
+    monkeypatch.setattr(CloudflareDns, "call", call)
     settings = {"server_ip": "203.0.113.7"}
     await client.put("/api/v1/settings", json=settings)
     assert (

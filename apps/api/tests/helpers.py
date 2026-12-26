@@ -5,7 +5,7 @@ from uuid import uuid4
 import httpx
 
 import autodeploy.worker  # noqa: F401  # registers the jobs
-from autodeploy.core.jobs import Worker
+from autodeploy.shared.infrastructure.jobs import Worker
 
 
 async def drain(worker: Worker | None = None) -> None:

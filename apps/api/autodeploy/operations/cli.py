@@ -3,42 +3,25 @@
 import asyncio
 import sys
 
-from sqlalchemy import delete, select, update
-
+# This is an entry point like autodeploy/worker.py. It stays here because scripts/ of any version call it.
 import autodeploy.worker  # noqa: F401  # registers the models and jobs
-from autodeploy.core.crypto import decrypt
-from autodeploy.core.db import session_scope, utcnow
-from autodeploy.core.jobs import Job, run_and_wait
-from autodeploy.deployments.models import IN_PROGRESS, Deployment
-from autodeploy.deployments.service import redeploy_active
-from autodeploy.projects.models import Application
-from autodeploy.resources.models import Resource
-from autodeploy.resources.providers import PROVIDERS
+from autodeploy.operations.core.application.commands import RecoverServerCommand
+from autodeploy.operations.core.application.handlers.recovery import RecoverServerCommandHandler
+from autodeploy.resources.presentation.providers import get_providers
+from autodeploy.shared.infrastructure.crypto import get_cipher
+from autodeploy.shared.infrastructure.jobs import WorkerCalls
+from autodeploy.unit_of_work import SAUnitOfWork
 
 
 async def after_restore() -> None:
-    """Make the server match a restored platform database. Runs while the worker is stopped."""
-    async with session_scope() as session:
-        # Work that was open when the backup was made.
-        await session.execute(delete(Job).where(Job.status.in_(("queued", "running"))))
-        await session.execute(
-            update(Deployment)
-            .where(Deployment.status.in_(IN_PROGRESS))
-            .values(status="failed", error="Interrupted by a restore", finished_at=utcnow())
-        )
-        resources = (await session.scalars(select(Resource).where(Resource.status == "ready"))).all()
-    for resource in resources:  # accounts in Redis and RabbitMQ; their data is not part of a backup
-        await PROVIDERS[resource.kind].provision(resource.identifier, decrypt(resource.password))
-    async with session_scope() as session:
-        applications = (await session.scalars(select(Application).where(~Application.deleting))).all()
-        for application in applications:
-            await redeploy_active(session, application, trigger="restore", rebuild=True)
-    print(f"{len(resources)} services restored, {len(applications)} applications checked")
+    handler = RecoverServerCommandHandler(SAUnitOfWork(), get_providers(), get_cipher())
+    result = await handler.handle(RecoverServerCommand())
+    print(f"{result.services} services restored, {result.applications} applications checked")
 
 
 async def main(command: str) -> None:
     if command == "backup":
-        result = await run_and_wait("backup.run", {}, seconds=6 * 3600)
+        result = await WorkerCalls().run_and_wait("backup.run", {}, seconds=6 * 3600)
         print(result["name"])
     elif command == "after-restore":
         await after_restore()

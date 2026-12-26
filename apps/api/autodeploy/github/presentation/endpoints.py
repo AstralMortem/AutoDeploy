@@ -1,0 +1,96 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Request
+
+from autodeploy.github.core.application.commands import (
+    DisconnectCommand,
+    ReceiveWebhookCommand,
+    StartManifestCommand,
+    SyncInstallationsCommand,
+)
+from autodeploy.github.core.application.exceptions import InvalidWebhook
+from autodeploy.github.core.application.queries import (
+    GetGitHubStatusQuery,
+    ListBranchesQuery,
+    ListCommitsQuery,
+    ListRepositoriesQuery,
+)
+from autodeploy.github.core.domain.entities import InstallationID
+from autodeploy.github.presentation import providers
+from autodeploy.github.presentation.schemas import CodeIn, CommitOut, GitHubStatus, Manifest, RepositoryOut
+from autodeploy.identity.presentation.security import current_user, require_admin
+from autodeploy.shared.presentation.http.schemas import Repository
+
+router = APIRouter(prefix="/github", tags=["github"])
+_user = [Depends(current_user)]
+_admin = [Depends(require_admin)]
+
+MAX_BODY = 25 * 1024**2  # GitHub's own limit
+
+
+@router.get("", dependencies=_user)
+async def status(handler: providers.GetStatus) -> GitHubStatus:
+    return GitHubStatus.from_dto(await handler.handle(GetGitHubStatusQuery()))
+
+
+@router.post("/manifest", dependencies=_admin)
+async def manifest(handler: providers.StartManifest, organization: str | None = None) -> Manifest:
+    return Manifest.from_dto(await handler.handle(StartManifestCommand(organization)))
+
+
+@router.post("/app", status_code=204, dependencies=_admin)
+async def finish(body: CodeIn, handler: providers.FinishManifest) -> None:
+    await handler.handle(body.to_dto())
+
+
+@router.delete("/app", status_code=204, dependencies=_admin)
+async def disconnect(handler: providers.Disconnect) -> None:
+    await handler.handle(DisconnectCommand())
+
+
+@router.post("/sync", status_code=204, dependencies=_user)
+async def sync(handler: providers.SyncInstallations) -> None:
+    await handler.handle(SyncInstallationsCommand())
+
+
+@router.get("/repositories", dependencies=_user)
+async def repositories(handler: providers.ListRepositories) -> list[RepositoryOut]:
+    return [RepositoryOut.from_dto(item) for item in await handler.handle(ListRepositoriesQuery())]
+
+
+@router.get("/branches", dependencies=_user)
+async def branches(
+    installation_id: int, repository: Repository, handler: providers.ListBranches
+) -> list[str]:
+    return await handler.handle(ListBranchesQuery(InstallationID(installation_id), repository))
+
+
+@router.get("/commits", dependencies=_user)
+async def commits(
+    installation_id: int, repository: Repository, branch: str, handler: providers.ListCommits
+) -> list[CommitOut]:
+    query = ListCommitsQuery(InstallationID(installation_id), repository, branch)
+    return [CommitOut.from_dto(item) for item in await handler.handle(query)]
+
+
+@router.post("/webhook", status_code=202)
+async def webhook(
+    request: Request,
+    handler: providers.ReceiveWebhook,
+    x_github_event: Annotated[str, Header(max_length=64)] = "",
+    x_github_delivery: Annotated[str, Header(max_length=64)] = "",
+    x_hub_signature_256: Annotated[str, Header(max_length=100)] = "",
+) -> dict[str, bool]:
+    """Called by GitHub, authenticated by the signature over the raw body."""
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY:
+            raise InvalidWebhook("Payload too large")
+    command = ReceiveWebhookCommand(
+        delivery_id=x_github_delivery,
+        event=x_github_event,
+        signature=x_hub_signature_256,
+        body=bytes(body),
+    )
+    return {"accepted": await handler.handle(command)}

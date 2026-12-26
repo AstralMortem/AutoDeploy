@@ -22,6 +22,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.18",
     "mypy>=2.3.1",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.5.0",
@@ -61,5 +62,252 @@ plugins = ["pydantic.mypy"]
 files = ["autodeploy"]
 
 [[tool.mypy.overrides]]
-module = "autodeploy.resources.providers"
+module = "autodeploy.resources.infrastructure.providers"
 disallow_untyped_calls = false  # redis.execute_command has no annotations
+
+[tool.importlinter]
+root_package = "autodeploy"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Inside a module: presentation -> infrastructure -> application -> domain"
+type = "layers"
+layers = ["presentation", "infrastructure", "core"]
+containers = [
+    "autodeploy.shared",
+    "autodeploy.identity",
+    "autodeploy.projects",
+    "autodeploy.networking",
+    "autodeploy.resources",
+    "autodeploy.runtime",
+    "autodeploy.deployments",
+    "autodeploy.github",
+    "autodeploy.observability",
+    "autodeploy.operations",
+]
+
+[[tool.importlinter.contracts]]
+name = "The domain does not know the application layer"
+type = "layers"
+layers = ["application", "(domain)"]
+containers = [
+    "autodeploy.shared.core",
+    "autodeploy.identity.core",
+    "autodeploy.projects.core",
+    "autodeploy.networking.core",
+    "autodeploy.resources.core",
+    "autodeploy.runtime.core",
+    "autodeploy.deployments.core",
+    "autodeploy.github.core",
+    "autodeploy.observability.core",
+    "autodeploy.operations.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "The shared kernel knows no module"
+type = "forbidden"
+source_modules = ["autodeploy.shared"]
+forbidden_modules = [
+    "autodeploy.identity",
+    "autodeploy.projects",
+    "autodeploy.networking",
+    "autodeploy.resources",
+    "autodeploy.runtime",
+    "autodeploy.deployments",
+    "autodeploy.github",
+    "autodeploy.observability",
+    "autodeploy.operations",
+]
+
+[[tool.importlinter.contracts]]
+name = "The core knows no framework, database or other layer"
+type = "forbidden"
+source_modules = [
+    "autodeploy.shared.core",
+    "autodeploy.identity.core",
+    "autodeploy.projects.core",
+    "autodeploy.networking.core",
+    "autodeploy.resources.core",
+    "autodeploy.runtime.core",
+    "autodeploy.deployments.core",
+    "autodeploy.github.core",
+    "autodeploy.observability.core",
+    "autodeploy.operations.core",
+]
+forbidden_modules = [
+    "autodeploy.shared.infrastructure",
+    "autodeploy.shared.presentation",
+    "autodeploy.identity.infrastructure",
+    "autodeploy.identity.presentation",
+    "autodeploy.projects.infrastructure",
+    "autodeploy.projects.presentation",
+    "autodeploy.networking.infrastructure",
+    "autodeploy.networking.presentation",
+    "autodeploy.resources.infrastructure",
+    "autodeploy.resources.presentation",
+    "autodeploy.runtime.infrastructure",
+    "autodeploy.runtime.presentation",
+    "autodeploy.deployments.infrastructure",
+    "autodeploy.deployments.presentation",
+    "autodeploy.github.infrastructure",
+    "autodeploy.github.presentation",
+    "autodeploy.observability.infrastructure",
+    "autodeploy.observability.presentation",
+    "autodeploy.operations.infrastructure",
+    "autodeploy.operations.presentation",
+    "autodeploy.unit_of_work",
+    "fastapi",
+    "httpx",
+    "pydantic",
+    "sqlalchemy",
+]
+
+[[tool.importlinter.contracts]]
+name = "identity does not import the infrastructure of other modules"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["autodeploy.identity"]
+forbidden_modules = [
+    "autodeploy.projects.infrastructure",
+    "autodeploy.networking.infrastructure",
+    "autodeploy.resources.infrastructure",
+    "autodeploy.runtime.infrastructure",
+    "autodeploy.deployments.infrastructure",
+    "autodeploy.github.infrastructure",
+    "autodeploy.observability.infrastructure",
+    "autodeploy.operations.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "projects does not import the infrastructure of other modules"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["autodeploy.projects"]
+forbidden_modules = [
+    "autodeploy.identity.infrastructure",
+    "autodeploy.networking.infrastructure",
+    "autodeploy.resources.infrastructure",
+    "autodeploy.runtime.infrastructure",
+    "autodeploy.deployments.infrastructure",
+    "autodeploy.github.infrastructure",
+    "autodeploy.observability.infrastructure",
+    "autodeploy.operations.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "networking does not import the infrastructure of other modules"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["autodeploy.networking"]
+forbidden_modules = [
+    "autodeploy.identity.infrastructure",
+    "autodeploy.projects.infrastructure",
+    "autodeploy.resources.infrastructure",
+    "autodeploy.runtime.infrastructure",
+    "autodeploy.deployments.infrastructure",
+    "autodeploy.github.infrastructure",
+    "autodeploy.observability.infrastructure",
+    "autodeploy.operations.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "resources does not import the infrastructure of other modules"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["autodeploy.resources"]
+forbidden_modules = [
+    "autodeploy.identity.infrastructure",
+    "autodeploy.projects.infrastructure",
+    "autodeploy.networking.infrastructure",
+    "autodeploy.runtime.infrastructure",
+    "autodeploy.deployments.infrastructure",
+    "autodeploy.github.infrastructure",
+    "autodeploy.observability.infrastructure",
+    "autodeploy.operations.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "runtime does not import the infrastructure of other modules"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["autodeploy.runtime"]
+forbidden_modules = [
+    "autodeploy.identity.infrastructure",
+    "autodeploy.projects.infrastructure",
+    "autodeploy.networking.infrastructure",
+    "autodeploy.resources.infrastructure",
+    "autodeploy.deployments.infrastructure",
+    "autodeploy.github.infrastructure",
+    "autodeploy.observability.infrastructure",
+    "autodeploy.operations.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "deployments does not import the infrastructure of other modules"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["autodeploy.deployments"]
+forbidden_modules = [
+    "autodeploy.identity.infrastructure",
+    "autodeploy.projects.infrastructure",
+    "autodeploy.networking.infrastructure",
+    "autodeploy.resources.infrastructure",
+    "autodeploy.runtime.infrastructure",
+    "autodeploy.github.infrastructure",
+    "autodeploy.observability.infrastructure",
+    "autodeploy.operations.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "github does not import the infrastructure of other modules"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["autodeploy.github"]
+forbidden_modules = [
+    "autodeploy.identity.infrastructure",
+    "autodeploy.projects.infrastructure",
+    "autodeploy.networking.infrastructure",
+    "autodeploy.resources.infrastructure",
+    "autodeploy.runtime.infrastructure",
+    "autodeploy.deployments.infrastructure",
+    "autodeploy.observability.infrastructure",
+    "autodeploy.operations.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "observability does not import the infrastructure of other modules"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["autodeploy.observability"]
+forbidden_modules = [
+    "autodeploy.identity.infrastructure",
+    "autodeploy.projects.infrastructure",
+    "autodeploy.networking.infrastructure",
+    "autodeploy.resources.infrastructure",
+    "autodeploy.runtime.infrastructure",
+    "autodeploy.deployments.infrastructure",
+    "autodeploy.github.infrastructure",
+    "autodeploy.operations.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "operations does not import the infrastructure of other modules"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["autodeploy.operations"]
+forbidden_modules = [
+    "autodeploy.identity.infrastructure",
+    "autodeploy.projects.infrastructure",
+    "autodeploy.networking.infrastructure",
+    "autodeploy.resources.infrastructure",
+    "autodeploy.runtime.infrastructure",
+    "autodeploy.deployments.infrastructure",
+    "autodeploy.github.infrastructure",
+    "autodeploy.observability.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the worker reaches the Docker socket"
+type = "forbidden"
+source_modules = ["autodeploy.main"]
+forbidden_modules = ["autodeploy.runtime.infrastructure.docker"]

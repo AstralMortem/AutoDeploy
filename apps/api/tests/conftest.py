@@ -20,10 +20,10 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from autodeploy.core.config import get_config
-from autodeploy.core.db import get_engine
 from autodeploy.main import create_app
-from autodeploy.models import Base
+from autodeploy.models import BaseORM
+from autodeploy.shared.infrastructure.config import get_config
+from autodeploy.shared.infrastructure.db.session import get_engine
 
 ADMIN = {"email": "admin@example.com", "password": "correct horse battery"}
 
@@ -48,7 +48,7 @@ def schema() -> None:
 async def clean(schema: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(get_config(), "traefik_dir", tmp_path)
     async with get_engine().begin() as connection:
-        tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+        tables = ", ".join(table.name for table in BaseORM.metadata.sorted_tables)
         await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
 
 

@@ -3,9 +3,9 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from autodeploy.core import jobs
-from autodeploy.core.db import session_scope
-from autodeploy.core.jobs import Job, JobContext, Worker, enqueue
+from autodeploy.shared.infrastructure import jobs
+from autodeploy.shared.infrastructure.db.session import session_scope
+from autodeploy.shared.infrastructure.jobs import JobContext, JobORM, SAJobQueue, Worker
 from tests.helpers import drain
 
 events: list[str] = []
@@ -30,7 +30,7 @@ async def handlers(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
 async def test_same_key_never_overlaps() -> None:
     async with session_scope() as session:
         for n in (1, 2):
-            await enqueue(session, "slow", {"n": n}, key="app:1")
+            await SAJobQueue(session).enqueue("slow", {"n": n}, key="app:1")
     await drain(Worker())
     assert events == ["start 1", "end 1", "start 2", "end 2"]
 
@@ -38,7 +38,7 @@ async def test_same_key_never_overlaps() -> None:
 async def test_lane_limits_concurrency() -> None:
     async with session_scope() as session:
         for n in (1, 2):
-            await enqueue(session, "slow", {"n": n}, lane="build")
+            await SAJobQueue(session).enqueue("slow", {"n": n}, lane="build")
     worker = Worker({"default": 4, "build": 1})
     await worker.tick()
     assert len(worker.running) == 1
@@ -47,29 +47,29 @@ async def test_lane_limits_concurrency() -> None:
 
 async def test_failure_retries_then_fails() -> None:
     async with session_scope() as session:
-        job = await enqueue(session, "broken", max_attempts=2)
+        job_id = await SAJobQueue(session).enqueue("broken", max_attempts=2)
     await drain(Worker())
     async with session_scope() as session:
-        row = await session.get_one(Job, job.id)
+        row = await session.get_one(JobORM, job_id)
         assert (row.status, row.attempts) == ("queued", 1)
         row.run_at = row.created_at
     await drain(Worker())
     async with session_scope() as session:
-        row = await session.get_one(Job, job.id)
+        row = await session.get_one(JobORM, job_id)
         assert (row.status, row.error) == ("failed", "ValueError: boom")
 
 
 async def test_cancel_and_restart() -> None:
     async with session_scope() as session:
-        job = await enqueue(session, "slow", {"n": 1, "seconds": 30})
+        job_id = await SAJobQueue(session).enqueue("slow", {"n": 1, "seconds": 30})
     worker = Worker()
     await worker.tick()
     await asyncio.sleep(0)
     async with session_scope() as session:
-        (await session.get_one(Job, job.id)).cancel_requested = True
+        (await session.get_one(JobORM, job_id)).cancel_requested = True
     await drain(worker)
     async with session_scope() as session:
-        row = await session.get_one(Job, job.id)
+        row = await session.get_one(JobORM, job_id)
         assert row.status == "cancelled"
         # A worker that died leaves "running"; the next one picks the job up again.
         row.status, row.cancel_requested, row.payload = "running", False, {"n": 2}

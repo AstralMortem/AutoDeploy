@@ -2,7 +2,7 @@ import asyncio
 
 import httpx
 
-from autodeploy.identity.service import MAX_FAILURES
+from autodeploy.identity.core.application.handlers.sessions import MAX_FAILURES
 from tests.conftest import ADMIN
 
 SETUP = {"token": "setup-token", **ADMIN}

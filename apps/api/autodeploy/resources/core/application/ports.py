@@ -1,0 +1,39 @@
+from collections.abc import Mapping
+from typing import Any, Protocol
+
+from autodeploy.deployments.core.application.ports import IDeploymentsUnitOfWork
+from autodeploy.projects.core.domain.repository import IEnvironmentRepository
+from autodeploy.resources.core.domain.enums import ResourceKind
+from autodeploy.resources.core.domain.repository import IResourceLinkRepository
+
+
+class IResourcesUnitOfWork(IDeploymentsUnitOfWork, Protocol):
+    @property
+    def environments(self) -> IEnvironmentRepository: ...
+    @property
+    def resource_links(self) -> IResourceLinkRepository: ...
+
+
+class IServiceProvider(Protocol):
+    """One of the shared services. Every method is idempotent: jobs may run twice."""
+
+    host: str  # name inside environment networks
+    container: str
+    variable: str  # default variable the URL is injected as
+    schemes: tuple[str, ...]  # the first is the default
+
+    async def provision(self, name: str, password: str) -> None:
+        """Create the resource, or set its password when it exists."""
+        ...
+
+    async def remove(self, name: str) -> None: ...
+    async def usage(self, name: str) -> dict[str, Any]: ...
+
+    async def ping(self) -> None:
+        """Raise when the service is not usable."""
+        ...
+
+    def variables(self, variable: str, scheme: str, name: str, password: str) -> dict[str, str]: ...
+
+
+type Providers = Mapping[ResourceKind, IServiceProvider]

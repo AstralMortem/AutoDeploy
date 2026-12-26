@@ -7,12 +7,11 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 
-from autodeploy.core.config import get_config
-from autodeploy.core.db import session_scope
-from autodeploy.deployments.models import Deployment
-from autodeploy.infrastructure.containers import container_spec
-from autodeploy.observability import router
-from autodeploy.projects.schemas import AppConfig
+from autodeploy.deployments.core.domain.ids import DeploymentID
+from autodeploy.observability.infrastructure import telemetry
+from autodeploy.runtime.infrastructure.containers import container_spec
+from autodeploy.shared.infrastructure.config import get_config
+from autodeploy.unit_of_work import SAUnitOfWork
 from tests.helpers import make_app
 
 
@@ -26,7 +25,8 @@ def answers(monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict[str, Any]], dict
         requests.append({"url": url, **params})
         return next(value for ending, value in responses.items() if url.endswith(ending))
 
-    monkeypatch.setattr(router, "get", get)
+    monkeypatch.setattr(telemetry, "get", get)
+    monkeypatch.setattr(get_config(), "observability", True)
     return requests, responses
 
 
@@ -91,22 +91,23 @@ async def test_trace_spans(
         root["id"], 2, 5, True)  # fmt: skip
 
 
-async def test_container_settings(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_container_settings(client: httpx.AsyncClient) -> None:
     app = await make_app(client, metrics_port=9100)
     created = (await client.post(f"/api/v1/applications/{app['id']}/deployments")).json()
 
-    async def spec(variables: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
-        async with session_scope() as session:
-            deployment = await session.get_one(Deployment, UUID(created["id"]))
-            config = AppConfig.model_validate(deployment.config)
-            result = container_spec(deployment, config, "x", variables)
+    async def spec(
+        variables: dict[str, str], *, observability: bool
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        async with SAUnitOfWork() as uow:
+            deployment = await uow.deployments.get(DeploymentID(UUID(created["id"])))
+        assert deployment
+        result = container_spec(deployment, "x", variables, observability=observability)
         return dict(item.split("=", 1) for item in result["Env"]), result["Labels"]
 
-    environment, labels = await spec({})
+    environment, labels = await spec({}, observability=False)
     assert not any(name.startswith("OTEL_") for name in environment)
     assert labels["autodeploy.metrics.port"] == "9100"
-    monkeypatch.setattr(get_config(), "observability", True)
-    environment, _ = await spec({"OTEL_SERVICE_NAME": "mine"})
+    environment, _ = await spec({"OTEL_SERVICE_NAME": "mine"}, observability=True)
     assert environment["OTEL_SERVICE_NAME"] == "mine"  # the user's variables win
     assert f"autodeploy.app_id={app['id']}" in environment["OTEL_RESOURCE_ATTRIBUTES"]
     assert (await client.get(f"/api/v1/applications/{uuid4()}/telemetry/traces")).status_code == 404
