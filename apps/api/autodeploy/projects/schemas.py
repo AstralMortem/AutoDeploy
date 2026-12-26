@@ -61,6 +61,8 @@ class AppConfig(BaseModel):
     port: int | None = Field(default=None, ge=1, le=65535)
     health_path: str | None = Field(default=None, pattern=r"^/\S*$", max_length=200)
     health_timeout: int = Field(default=60, ge=5, le=900)
+    metrics_port: int | None = Field(default=None, ge=1, le=65535)
+    metrics_path: str = Field(default="/metrics", pattern=r"^/\S*$", max_length=200)
     memory_mb: int = Field(default=512, ge=16, le=1_048_576)
     cpus: float = Field(default=1.0, ge=0.1, le=256)
     volumes: list[Volume] = Field(default=[], max_length=20)

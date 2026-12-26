@@ -1,3 +1,4 @@
+import re
 from typing import Any
 from uuid import UUID
 
@@ -57,6 +58,9 @@ class Application(Entity):
     build_command: Mapped[str | None] = mapped_column(Text)
     static_output: Mapped[str] = mapped_column(String(200), default="dist")
 
+    metrics_port: Mapped[int | None]  # Prometheus metrics; scraped inside the environment's network
+    metrics_path: Mapped[str] = mapped_column(String(200), default="/metrics")
+
     start_command: Mapped[str | None] = mapped_column(Text)
     port: Mapped[int | None]  # none: a worker without inbound traffic
     health_path: Mapped[str | None] = mapped_column(String(200))
@@ -74,6 +78,12 @@ class Application(Entity):
 
     environment: Mapped[Environment] = relationship(back_populates="applications", lazy="joined")
     variables: Mapped[list[Variable]] = relationship(order_by="Variable.name", passive_deletes=True)
+
+    @property
+    def service_name(self) -> str:
+        """In telemetry, where all projects share one namespace."""
+        project = re.sub(r"[^a-z0-9]+", "-", self.environment.project.name.lower()).strip("-")
+        return f"{project}-{self.name}".lstrip("-")
 
     def volume_name(self, name: str) -> str:
         return f"ad-vol-{self.id.hex[-12:]}-{name}"

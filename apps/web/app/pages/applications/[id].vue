@@ -26,6 +26,8 @@ const tabs = [
   { label: 'Variables', icon: 'i-lucide-key-round', slot: 'variables' as const },
   { label: 'Services', icon: 'i-lucide-database', slot: 'services' as const },
   { label: 'Logs', icon: 'i-lucide-scroll-text', slot: 'logs' as const },
+  { label: 'Metrics', icon: 'i-lucide-chart-line', slot: 'metrics' as const },
+  { label: 'Traces', icon: 'i-lucide-waypoints', slot: 'traces' as const },
   { label: 'Settings', icon: 'i-lucide-settings', slot: 'settings' as const }
 ]
 </script>
@@ -89,7 +91,13 @@ const tabs = [
         <AppLinks :app="app!" />
       </template>
       <template #logs>
-        <ContainerLogs :app-id="id" />
+        <AppLogs :app-id="id" />
+      </template>
+      <template #metrics>
+        <AppMetrics :app-id="id" />
+      </template>
+      <template #traces>
+        <AppTraces :app-id="id" />
       </template>
       <template #settings>
         <AppSettings

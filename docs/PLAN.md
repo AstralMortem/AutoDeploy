@@ -25,7 +25,7 @@ no destructive cleanup without a dependency check.
 | 4 GitHub App, webhooks | `phase/4-github` | done (not yet tried against a real GitHub App) |
 | 5 Build engine, rollback | `phase/5-build-engine` | done |
 | 6 Traefik routing, domains, TLS, Cloudflare | `phase/6-networking` | done (Let's Encrypt and Cloudflare not yet tried for real) |
-| 7 Observability | `phase/7-observability` | todo |
+| 7 Observability | `phase/7-observability` | done |
 | 8 PR previews, monorepos, Checks API | `phase/8-advanced-github` | todo |
 | 9 Backups, upgrade, audit, notifications, cleanup | `phase/9-operations` | todo |
 | 10 Advanced capabilities | none | deferred until there is real usage |

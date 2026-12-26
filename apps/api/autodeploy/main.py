@@ -21,6 +21,7 @@ from autodeploy.identity.router import router as identity_router
 from autodeploy.infrastructure.router import router as infrastructure_router
 from autodeploy.networking import verify
 from autodeploy.networking.router import router as networking_router
+from autodeploy.observability.router import router as observability_router
 from autodeploy.projects.router import router as projects_router
 from autodeploy.resources.router import router as resources_router
 
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
         resources_router,
         github_router,
         networking_router,
+        observability_router,
     ):
         api.include_router(router)
     app.include_router(api)

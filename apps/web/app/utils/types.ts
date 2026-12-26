@@ -68,6 +68,8 @@ export interface AppConfig {
   dockerfile_path: string
   build_command: string | null
   static_output: string
+  metrics_port: number | null
+  metrics_path: string
   start_command: string | null
   port: number | null
   health_path: string | null
@@ -163,4 +165,43 @@ export interface Domain {
   https: boolean
   verified: boolean
   message: string | null
+}
+
+export interface ObservabilityStatus {
+  enabled: boolean
+  grafana_url: string | null
+}
+
+export interface LogLine {
+  at: string
+  level: string | null
+  text: string
+  trace_id: string | null
+}
+
+export interface MetricRow {
+  at: number
+  cpu: number | null
+  memory: number | null
+  requests: number | null
+  errors: number | null
+  p95: number | null
+}
+
+export interface Trace {
+  id: string
+  name: string
+  service: string
+  started_at: string
+  duration_ms: number
+}
+
+export interface Span {
+  id: string
+  parent_id: string | null
+  name: string
+  service: string
+  offset_ms: number
+  duration_ms: number
+  error: boolean
 }

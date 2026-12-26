@@ -1,0 +1,72 @@
+// Applications deployed by AutoDeploy. Loaded next to the observability repository's config.alloy, whose
+// discovery, pipelines and writers are reused. These containers do not carry observability.enable, so
+// nothing is collected twice.
+
+discovery.relabel "autodeploy" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_autodeploy_app_id"]
+    regex         = "(.+)"
+    target_label  = "app_id"
+  }
+  rule {
+    source_labels = ["app_id"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_autodeploy_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_autodeploy_environment"]
+    target_label  = "env"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_autodeploy_project"]
+    target_label  = "project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/?(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "autodeploy" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.autodeploy.output
+  forward_to = [loki.process.pipeline.receiver]
+}
+
+discovery.relabel "autodeploy_metrics" {
+  targets = discovery.relabel.autodeploy.output
+
+  rule {
+    source_labels = ["__meta_docker_container_label_autodeploy_metrics_port"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  // Discovery yields one target per exposed port; the same address is scraped once.
+  rule {
+    source_labels = ["__meta_docker_network_ip", "__meta_docker_container_label_autodeploy_metrics_port"]
+    separator     = ":"
+    target_label  = "__address__"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_autodeploy_metrics_path"]
+    regex         = "(.+)"
+    target_label  = "__metrics_path__"
+  }
+  rule {
+    source_labels = ["service"]
+    target_label  = "job"
+  }
+}
+
+prometheus.scrape "autodeploy" {
+  targets         = discovery.relabel.autodeploy_metrics.output
+  forward_to      = [prometheus.remote_write.default.receiver]
+  scrape_interval = "15s"
+}

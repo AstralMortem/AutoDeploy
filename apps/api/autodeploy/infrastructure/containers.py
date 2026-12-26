@@ -23,11 +23,37 @@ def image_repository(application_id: UUID) -> str:
     return f"autodeploy-app/{application_id.hex[-12:]}"
 
 
+def _telemetry(deployment: Deployment) -> dict[str, str]:
+    """Standard OpenTelemetry settings. Metrics are scraped and logs are read from stdout."""
+    if not get_config().observability:
+        return {}
+    application = deployment.application
+    attributes = {
+        "deployment.environment": application.environment.name,
+        "service.version": deployment.commit_sha or "",
+        "autodeploy.app_id": application.id,
+        "autodeploy.deployment_id": deployment.id,
+    }
+    return {
+        "OTEL_SERVICE_NAME": application.service_name,
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://alloy:4317",
+        "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc",
+        "OTEL_TRACES_EXPORTER": "otlp",
+        "OTEL_METRICS_EXPORTER": "none",
+        "OTEL_LOGS_EXPORTER": "none",
+        "OTEL_RESOURCE_ATTRIBUTES": ",".join(f"{key}={value}" for key, value in attributes.items() if value),
+    }
+
+
 def container_spec(
     deployment: Deployment, config: AppConfig, image: str, variables: dict[str, str]
 ) -> dict[str, Any]:
     application = deployment.application
-    environment = {**({"PORT": str(config.port)} if config.port else {}), **variables}
+    environment = {
+        **({"PORT": str(config.port)} if config.port else {}),
+        **_telemetry(deployment),
+        **variables,
+    }
     spec: dict[str, Any] = {
         "Image": image,
         "Env": [f"{name}={value}" for name, value in environment.items()],
@@ -38,6 +64,15 @@ def container_spec(
             "autodeploy.project": application.environment.project.name,
             "autodeploy.environment": application.environment.name,
             "autodeploy.app": application.name,
+            "autodeploy.service": application.service_name,
+            **(
+                {
+                    "autodeploy.metrics.port": str(config.metrics_port),
+                    "autodeploy.metrics.path": config.metrics_path,
+                }
+                if config.metrics_port
+                else {}
+            ),
         },
         "HostConfig": {
             "NetworkMode": application.environment.network,
@@ -70,6 +105,8 @@ async def attach_platform(docker: DockerEngine, network: str) -> None:
     if worker := get_config().worker_container:
         await docker.connect(network, worker)
     await docker.connect(network, "ad-traefik")
+    if get_config().observability:
+        await docker.connect(network, "obs-alloy", ["alloy"])
     for provider in PROVIDERS.values():
         await docker.connect(network, provider.container, [provider.host])
 

@@ -10,7 +10,7 @@ from autodeploy.core.config import get_config
 from autodeploy.core.db import session_scope
 from autodeploy.deployments.models import Deployment
 from autodeploy.networking import cloudflare, verify
-from autodeploy.networking.jobs import reconcile_routes, sync_platform_route, verify_pending
+from autodeploy.networking.jobs import reconcile_routes, sync_platform_routes, verify_pending
 from tests.helpers import drain, make_app
 
 
@@ -98,18 +98,29 @@ async def test_generated_domains(client: httpx.AsyncClient, reachable: set[str])
 
 async def test_panel_stays_on_ip_until_domain_works(client: httpx.AsyncClient, reachable: set[str]) -> None:
     await client.put("/api/v1/settings", json={"platform_domain": "panel.example.com"})
-    await sync_platform_route()
+    await sync_platform_routes()
     config = routes("platform")
     assert config and config["routers"]["platform"]["rule"] == "PathPrefix(`/`)"
 
     reachable.add("panel.example.com")
-    await sync_platform_route()
-    await sync_platform_route()
+    await sync_platform_routes()
     config = routes("platform")
     assert config and "platform" not in config["routers"]
     assert config["routers"]["platform-0-tls"]["rule"] == "Host(`panel.example.com`)"
     # The well-known path that verification depends on.
     assert (await client.get(verify.PATH)).text == verify.fingerprint()
+
+
+async def test_grafana_route(
+    client: httpx.AsyncClient, reachable: set[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_config(), "grafana_domain", "grafana.example.com")
+    await sync_platform_routes()
+    assert routes("grafana") is None  # never over plain HTTP: it has a login form
+    reachable.add("grafana.example.com")
+    await sync_platform_routes()
+    config = routes("grafana")
+    assert config and config["routers"]["grafana-0"]["middlewares"] == ["https-redirect@file"]
 
 
 async def test_orphaned_routes_are_removed(client: httpx.AsyncClient) -> None:

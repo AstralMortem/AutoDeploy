@@ -27,6 +27,9 @@ class Config(BaseSettings):
     build_cpus: float = 2
     build_cache: str = "10GB"
     build_timeout_minutes: int = 30
+    # The observability stack runs next to the platform (scripts/observability.sh).
+    observability: bool = False
+    grafana_domain: str = ""
     docker_socket: str = "/var/run/docker.sock"
     # Name of the worker's own container; empty when it runs directly on the host (tests, development).
     worker_container: str = ""

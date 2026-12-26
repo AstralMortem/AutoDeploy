@@ -95,6 +95,30 @@ const strategies = computed(() => [
           class="w-full"
         />
       </UFormField>
+      <UFormField
+        label="Metrics port"
+        name="metrics_port"
+        help="Only if it serves Prometheus metrics"
+      >
+        <UInputNumber
+          v-model="state.metrics_port"
+          :min="1"
+          :max="65535"
+          :format-options="{ useGrouping: false }"
+          class="w-full"
+        />
+      </UFormField>
+      <UFormField
+        v-if="state.metrics_port"
+        label="Metrics path"
+        name="metrics_path"
+      >
+        <UInput
+          v-model="state.metrics_path"
+          required
+          class="w-full"
+        />
+      </UFormField>
     </div>
     <UFormField
       label="Deployment strategy"

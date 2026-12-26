@@ -6,6 +6,7 @@ import structlog
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from autodeploy.core.config import get_config
 from autodeploy.core.db import session_scope
 from autodeploy.core.errors import AppError
 from autodeploy.core.jobs import JobContext, job, periodic
@@ -19,7 +20,7 @@ from autodeploy.projects.models import Application
 log = structlog.get_logger("autodeploy.networking")
 
 
-class PlatformDomainStatus(BaseModel):
+class DomainStatus(BaseModel):
     domain: str
     message: str  # empty: verified
 
@@ -107,22 +108,34 @@ async def reconcile_routes() -> None:
         applications = (await session.scalars(select(Application.id))).all()
     for application_id in applications:
         await sync_routes(application_id)
-    traefik.keep_only({"platform", *(f"app-{key.hex}" for key in applications)})
+    traefik.keep_only({"platform", "grafana", *(f"app-{key.hex}" for key in applications)})
+
+
+async def _is_verified(name: str, domain: str, settings: PlatformSettings) -> bool:
+    """Checked until it succeeds once; the result is kept per domain."""
+    key = f"{name}_domain_status"
+    async with session_scope() as session:
+        status = await load(session, key, DomainStatus)
+    if status and status.domain == domain and not status.message:
+        return True
+    message = await verify.check(domain, str(settings.server_ip) if settings.server_ip else None)
+    async with session_scope() as session:
+        await save(session, key, DomainStatus(domain=domain, message=message))
+    return not message
 
 
 @periodic(10)
-async def sync_platform_route() -> None:
+async def sync_platform_routes() -> None:
     """The panel keeps answering on the server's IP until its domain is proven to work."""
     async with session_scope() as session:
         settings = await load_settings(session)
-        status = await load(session, "platform_domain_status", PlatformDomainStatus)
     domain = settings.platform_domain
-    verified = status is not None and status.domain == domain and not status.message
-    traefik.write_platform(domain, verified)
-    if domain and not verified:
-        address = str(settings.server_ip) if settings.server_ip else None
-        message = await verify.check(domain, address)
-        async with session_scope() as session:
-            await save(
-                session, "platform_domain_status", PlatformDomainStatus(domain=domain, message=message)
-            )
+    traefik.write_platform(
+        domain, False if domain is None else await _is_verified("platform", domain, settings)
+    )
+    grafana = get_config().grafana_domain
+    if grafana and await _is_verified("grafana", grafana, settings):
+        routes = traefik.http_routes("grafana", [(grafana, True)], "http://obs-grafana:3000")
+        traefik.write_file("grafana", routes)
+    else:
+        traefik.remove_file("grafana")

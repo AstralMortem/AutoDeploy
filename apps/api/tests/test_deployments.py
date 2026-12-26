@@ -33,6 +33,8 @@ async def docker() -> AsyncIterator[DockerEngine]:
         for container in await engine.containers(f"{APP_LABEL}={app}"):
             if container["Id"] not in before[0]:
                 await engine.remove(container["Id"])
+        for tag in await engine.image_tags(f"{APP_LABEL}={app}"):
+            await engine.remove_image(tag)
     for network in networks - before[1]:
         await engine.remove_network(network)
 
