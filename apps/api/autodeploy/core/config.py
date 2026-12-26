@@ -16,6 +16,7 @@ class Config(BaseSettings):
     setup_token: str = ""
     web_dir: Path = Path("/app/web")
     traefik_dir: Path = Path("/etc/traefik/dynamic")
+    github_api_url: str = "https://api.github.com"
     # Administrator access to the shared services; only the worker has these.
     postgres_admin_url: str = ""
     redis_admin_url: str = ""

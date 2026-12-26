@@ -56,7 +56,13 @@ export interface EnvironmentRef {
 }
 
 export interface AppConfig {
+  source: 'image' | 'github' | 'git'
   image: string | null
+  installation_id: number | null
+  repository: string | null
+  git_url: string | null
+  branch: string | null
+  auto_deploy: boolean
   start_command: string | null
   port: number | null
   health_path: string | null
@@ -84,6 +90,9 @@ export interface Deployment {
   trigger: string
   created_by: string
   image: string | null
+  ref: string | null
+  commit_sha: string | null
+  commit_message: string | null
   error: string | null
   rollback_of: string | null
   created_at: string
@@ -117,4 +126,27 @@ export interface ResourceLink {
 
 export interface ServicesStatus {
   services: Record<ResourceKind, { installed: boolean, healthy: boolean, error: string | null }>
+}
+
+export interface GitHubStatus {
+  connected: boolean
+  name: string | null
+  html_url: string | null
+  install_url: string | null
+  installations: { id: number, account: string, suspended: boolean }[]
+  events: { delivery_id: string, event: string, repository: string | null, result: string, created_at: string }[]
+}
+
+export interface GitHubRepository {
+  installation_id: number
+  full_name: string
+  private: boolean
+  default_branch: string
+}
+
+export interface GitHubCommit {
+  sha: string
+  message: string
+  author: string
+  date: string
 }

@@ -6,6 +6,7 @@ from autodeploy.core.db import session_scope
 from autodeploy.core.jobs import Worker, periodic
 from autodeploy.core.logging import configure_logging
 from autodeploy.deployments import engine
+from autodeploy.github import jobs as github_jobs
 from autodeploy.identity.service import purge_expired
 from autodeploy.identity.settings import load_settings, save
 from autodeploy.infrastructure import containers
@@ -14,7 +15,7 @@ from autodeploy.networking import traefik
 from autodeploy.resources import jobs as resource_jobs
 
 # Importing these modules registers their jobs.
-__all__ = ["containers", "engine", "resource_jobs"]
+__all__ = ["containers", "engine", "github_jobs", "resource_jobs"]
 
 
 @periodic(15)

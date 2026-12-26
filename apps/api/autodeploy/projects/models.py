@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from autodeploy.core.db import Entity
@@ -42,7 +42,14 @@ class Application(Entity):
     # Also the hostname other applications in the environment use.
     name: Mapped[str] = mapped_column(String(40))
 
+    source: Mapped[str] = mapped_column(String(16))  # image | github | git
     image: Mapped[str | None] = mapped_column(String(300))
+    # Not a foreign key: reinstalling the GitHub App changes ids, and must not delete applications.
+    installation_id: Mapped[int | None] = mapped_column(BigInteger)
+    repository: Mapped[str | None] = mapped_column(String(200), index=True)
+    git_url: Mapped[str | None] = mapped_column(String(300))
+    branch: Mapped[str | None] = mapped_column(String(250))
+    auto_deploy: Mapped[bool] = mapped_column(default=True)
 
     start_command: Mapped[str | None] = mapped_column(Text)
     port: Mapped[int | None]  # none: a worker without inbound traffic

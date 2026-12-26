@@ -7,8 +7,8 @@ if (error.value) throw createError({ statusCode: 404, message: 'Application not 
 usePolling(refresh, 5_000)
 
 const { pending, run } = useAction()
-const deploy = () => run(async () => {
-  const created = await api<Deployment>(`/applications/${id}/deployments`, { method: 'POST' })
+const deploy = (ref?: string) => run(async () => {
+  const created = await api<Deployment>(`/applications/${id}/deployments`, { method: 'POST', body: { ref } })
   await navigateTo(`/deployments/${created.id}`)
 })
 const control = (action: string) => run(() => api(`/applications/${id}/actions/${action}`, { method: 'POST' }), `${action} requested`)
@@ -56,12 +56,19 @@ const tabs = [
           aria-label="Start, stop or restart"
         />
       </UDropdownMenu>
-      <UButton
-        icon="i-lucide-rocket"
-        label="Deploy"
-        :loading="pending"
-        @click="deploy"
-      />
+      <UFieldGroup>
+        <UButton
+          icon="i-lucide-rocket"
+          label="Deploy"
+          :loading="pending"
+          @click="deploy()"
+        />
+        <DeployRefModal
+          v-if="app!.source !== 'image'"
+          :app="app!"
+          :deploy="deploy"
+        />
+      </UFieldGroup>
     </template>
     <UTabs
       :items="tabs"

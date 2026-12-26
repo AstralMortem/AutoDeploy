@@ -1,7 +1,13 @@
 import type { AppConfig } from './types'
 
 export const defaultAppConfig = (): AppConfig => ({
+  source: 'github',
   image: null,
+  installation_id: null,
+  repository: null,
+  git_url: null,
+  branch: null,
+  auto_deploy: true,
   start_command: null,
   port: 8000,
   health_path: null,

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
@@ -13,15 +14,33 @@ from autodeploy.projects.schemas import AppConfig
 from autodeploy.projects.service import resolve_variables
 
 
+@dataclass(frozen=True)
+class CommitInfo:
+    ref: str
+    sha: str | None = None  # resolved while cloning when unknown
+    message: str | None = None
+
+
 async def create_deployment(
-    session: AsyncSession, application: Application, *, trigger: str, created_by: str
+    session: AsyncSession,
+    application: Application,
+    *,
+    trigger: str,
+    created_by: str,
+    commit: CommitInfo | None = None,
 ) -> Deployment:
+    if application.source != "image" and commit is None:
+        assert application.branch  # guaranteed by AppConfig
+        commit = CommitInfo(ref=application.branch)
     deployment = Deployment(
         application=application,
         trigger=trigger,
         created_by=created_by,
         config=AppConfig.model_validate(application).model_dump(mode="json"),
         variables=encrypt_json(await resolve_variables(session, application.id)),
+        ref=commit.ref if commit else None,
+        commit_sha=commit.sha if commit else None,
+        commit_message=commit.message if commit else None,
     )
     return await _submit(session, deployment)
 
@@ -38,6 +57,9 @@ async def rollback(session: AsyncSession, target: Deployment, created_by: str) -
         variables=target.variables,
         image=target.image,
         rollback_of=target.id,
+        ref=target.ref,
+        commit_sha=target.commit_sha,
+        commit_message=target.commit_message,
     )
     return await _submit(session, deployment)
 
@@ -57,6 +79,9 @@ async def redeploy_active(session: AsyncSession, application: Application, trigg
         config=active.config,
         variables=active.variables,
         image=active.image,
+        ref=active.ref,
+        commit_sha=active.commit_sha,
+        commit_message=active.commit_message,
     )
     await _submit(session, deployment)
 
@@ -87,6 +112,13 @@ async def _submit(session: AsyncSession, deployment: Deployment) -> Deployment:
     return deployment
 
 
+async def report(session: AsyncSession, deployment: Deployment) -> None:
+    """Tell GitHub about the current state, if the deployment came from there."""
+    if deployment.config.get("source") == "github" and deployment.commit_sha:
+        payload = {"deployment_id": str(deployment.id)}
+        await enqueue(session, "github.report", payload, key=f"report:{deployment.id}", max_attempts=5)
+
+
 async def cancel(session: AsyncSession, deployment: Deployment) -> None:
     if deployment.status not in IN_PROGRESS:
         raise ConflictError("This deployment has already finished")
@@ -98,6 +130,7 @@ async def cancel(session: AsyncSession, deployment: Deployment) -> None:
     if job is not None and job.status == "queued":
         job.status, job.finished_at = "cancelled", utcnow()
     deployment.move_to("cancelled")
+    await report(session, deployment)
 
 
 async def get_deployment(session: AsyncSession, deployment_id: UUID) -> Deployment:

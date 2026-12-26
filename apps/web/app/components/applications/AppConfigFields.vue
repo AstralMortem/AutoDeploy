@@ -15,17 +15,7 @@ const strategies = computed(() => [
 
 <template>
   <div class="space-y-4">
-    <UFormField
-      label="Image"
-      name="image"
-      help="For example nginx:alpine or ghcr.io/owner/app:1.2"
-    >
-      <UInput
-        v-model="state.image as string"
-        required
-        class="w-full"
-      />
-    </UFormField>
+    <SourceFields v-model="state" />
     <UFormField
       label="Start command"
       name="start_command"
