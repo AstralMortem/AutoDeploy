@@ -14,6 +14,7 @@ from autodeploy.deployments.service import CommitInfo, create_deployment
 from autodeploy.github import client, service
 from autodeploy.github.models import GitHubEvent
 from autodeploy.identity.settings import load_settings
+from autodeploy.networking.models import Domain
 from autodeploy.projects.models import Application
 
 log = structlog.get_logger("autodeploy.github")
@@ -93,6 +94,12 @@ async def report(ctx: JobContext) -> None:
         "state": _STATES.get(deployment.status, "in_progress"),
         "description": (deployment.error or "")[:140],
     }
+    async with session_scope() as session:
+        domain = await session.scalar(
+            select(Domain).where(Domain.application_id == deployment.application_id, Domain.verified).limit(1)
+        )
+    if domain and deployment.status == "active":
+        status["environment_url"] = f"{'https' if domain.https else 'http'}://{domain.hostname}"
     if settings.platform_domain:
         status["log_url"] = f"https://{settings.platform_domain}/deployments/{deployment.id}"
     await client.call("POST", f"{path}/{github_id}/statuses", token, json=status)

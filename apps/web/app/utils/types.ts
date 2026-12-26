@@ -156,3 +156,11 @@ export interface GitHubCommit {
   author: string
   date: string
 }
+
+export interface Domain {
+  id: string
+  hostname: string
+  https: boolean
+  verified: boolean
+  message: string | null
+}

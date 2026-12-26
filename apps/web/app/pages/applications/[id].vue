@@ -22,6 +22,7 @@ const controls = computed(() => [
 
 const tabs = [
   { label: 'Deployments', icon: 'i-lucide-rocket', slot: 'deployments' as const },
+  { label: 'Domains', icon: 'i-lucide-globe', slot: 'domains' as const },
   { label: 'Variables', icon: 'i-lucide-key-round', slot: 'variables' as const },
   { label: 'Services', icon: 'i-lucide-database', slot: 'services' as const },
   { label: 'Logs', icon: 'i-lucide-scroll-text', slot: 'logs' as const },
@@ -77,6 +78,9 @@ const tabs = [
     >
       <template #deployments>
         <DeploymentTable :app-id="id" />
+      </template>
+      <template #domains>
+        <DomainManager :app="app!" />
       </template>
       <template #variables>
         <VariableEditor :app-id="id" />

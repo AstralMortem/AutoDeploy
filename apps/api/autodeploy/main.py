@@ -5,7 +5,7 @@ import structlog
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from starlette.middleware.base import RequestResponseEndpoint
@@ -19,6 +19,8 @@ from autodeploy.github.router import router as github_router
 from autodeploy.identity.auth import current_user
 from autodeploy.identity.router import router as identity_router
 from autodeploy.infrastructure.router import router as infrastructure_router
+from autodeploy.networking import verify
+from autodeploy.networking.router import router as networking_router
 from autodeploy.projects.router import router as projects_router
 from autodeploy.resources.router import router as resources_router
 
@@ -39,6 +41,7 @@ def create_app() -> FastAPI:
         projects_router,
         resources_router,
         github_router,
+        networking_router,
     ):
         api.include_router(router)
     app.include_router(api)
@@ -77,6 +80,10 @@ def create_app() -> FastAPI:
     async def healthz(db: Db) -> dict[str, str]:
         await db.execute(text("SELECT 1"))
         return {"status": "ok"}
+
+    @app.get(verify.PATH, include_in_schema=False)
+    async def well_known() -> PlainTextResponse:
+        return PlainTextResponse(verify.fingerprint())
 
     @app.get("/api/openapi.json", include_in_schema=False, dependencies=[Depends(current_user)])
     async def openapi() -> dict[str, object]:
