@@ -1,12 +1,10 @@
 from autodeploy.operations.core.application.commands import CheckAlertsCommand, CheckCertificatesCommand
 from autodeploy.operations.core.application.ports import ICertificateProbe, IOperationsUnitOfWork
-from autodeploy.operations.core.application.services import set_alert
+from autodeploy.operations.core.application.services import alert_settings, remind, set_alert
 from autodeploy.projects.core.domain.enums import RuntimeStatus
 from autodeploy.resources.core.domain.settings import ServicesStatus
 from autodeploy.runtime.core.domain.settings import ServerStatus
 from autodeploy.shared.core.application.handlers import CommandHandler
-
-DISK_PERCENT = 85
 
 
 class CheckAlertsCommandHandler(CommandHandler[CheckAlertsCommand, None]):
@@ -18,12 +16,14 @@ class CheckAlertsCommandHandler(CommandHandler[CheckAlertsCommand, None]):
             await self._check_disk()
             await self._check_services()
             await self._check_applications()
+            await remind(self._uow)
             await self._uow.commit()
 
     async def _check_disk(self) -> None:
         if server := await self._uow.settings.get(ServerStatus):
             percent = round(100 * server.disk_used / server.disk_total)
-            problem = f"{percent}% used" if percent >= DISK_PERCENT else None
+            limit = (await alert_settings(self._uow)).disk_percent
+            problem = f"{percent}% used" if percent >= limit else None
             await set_alert(self._uow, "disk", problem, "The disk is almost full", "/infrastructure")
 
     async def _check_services(self) -> None:

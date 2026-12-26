@@ -12,6 +12,7 @@ x-app: &app
     DATABASE_URL: postgresql+asyncpg://autodeploy:${PLATFORM_DB_PASSWORD:?}@platform-db:5432/autodeploy
     SECRET_KEY: ${SECRET_KEY:?}
     OBSERVABILITY: ${OBSERVABILITY:-false}
+    GRAFANA: ${GRAFANA:-true}
     GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:-}
     GLITCHTIP_HOST: ${GLITCHTIP_HOST:-}
 
@@ -117,7 +118,7 @@ services:
       # platform.env (read for backups) and the backups themselves.
       - ${AUTODEPLOY_HOME:?}:/autodeploy
     mem_limit: 512m
-    networks: [control, edge, services]
+    networks: [control, edge, services, observability]
 
   # --- shared services for applications (COMPOSE_PROFILES=services) ---
   # No published ports: applications reach them through their environment's network.

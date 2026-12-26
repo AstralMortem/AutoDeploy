@@ -1,5 +1,8 @@
 from dataclasses import dataclass, field
+from datetime import datetime
 
+from autodeploy.operations.core.domain.enums import ChannelKind, EventLevel
+from autodeploy.operations.core.domain.ids import ChannelID
 from autodeploy.operations.core.domain.settings import BackupSettings
 from autodeploy.shared.core.application.commands import Command, CommandResultDTO
 
@@ -46,22 +49,38 @@ class ScheduleBackupCommand(Command):
 
 
 @dataclass(slots=True, frozen=True)
-class SaveNotificationsCommand(Command):
-    webhook_url: str = field(repr=False)
+class SaveAlertPolicyCommand(Command):
+    paused_until: datetime | None
+    remind_hours: int
+    send_resolved: bool
+    new_errors: bool
+    disk_percent: int
 
 
 @dataclass(slots=True, frozen=True)
-class RemoveNotificationsCommand(Command):
-    pass
+class SaveChannelCommand(Command):
+    channel_id: ChannelID | None  # None: a new one
+    name: str
+    kind: ChannelKind
+    secret: str | None = field(repr=False)  # None: keep it
+    chat_id: str
+    min_level: EventLevel
 
 
 @dataclass(slots=True, frozen=True)
-class SendTestNotificationCommand(Command):
-    pass
+class DeleteChannelCommand(Command):
+    channel_id: ChannelID
+
+
+@dataclass(slots=True, frozen=True)
+class TestChannelCommand(Command):
+    channel_id: ChannelID
 
 
 @dataclass(slots=True, frozen=True)
 class SendNotificationCommand(Command):
+    channel_id: ChannelID
+    level: EventLevel
     title: str
     message: str
     link: str | None

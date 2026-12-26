@@ -9,8 +9,8 @@ const columns = [
   { id: 'state', header: 'State' }
 ]
 const state = (event: PlatformEvent) => event.key
-  ? event.resolved_at ? { label: 'Resolved', color: 'success' as const } : { label: 'Open', color: 'error' as const }
-  : event.level === 'error' ? { label: 'Error', color: 'error' as const } : { label: 'Info', color: 'neutral' as const }
+  ? event.resolved_at ? { label: 'Resolved', color: 'success' as const } : { label: 'Open', color: event.level === 'error' ? 'error' as const : 'warning' as const }
+  : event.level === 'error' ? { label: 'Error', color: 'error' as const } : event.level === 'warning' ? { label: 'Warning', color: 'warning' as const } : { label: 'Info', color: 'neutral' as const }
 </script>
 
 <template>

@@ -364,3 +364,46 @@ export interface ErrorIssueDetails {
   issue: ErrorIssue
   events: ErrorEvent[]
 }
+
+export type RuleStatus = 'off' | 'unknown' | 'ok' | 'pending' | 'firing' | 'failed'
+
+export interface RuleContent {
+  expression: string
+  threshold: number
+  source: DataSource
+  above: boolean
+  minutes: number
+  severity: 'warning' | 'critical'
+  unit: Unit
+  description: string
+}
+
+export interface AlertRule {
+  id: string
+  name: string
+  enabled: boolean
+  content: RuleContent
+  status: RuleStatus
+  error: string
+  breaches: { label: string, value: number, since: string, firing: boolean }[]
+}
+
+export interface AlertChannel {
+  id: string
+  name: string
+  kind: 'webhook' | 'telegram'
+  chat_id: string
+  min_level: PlatformEvent['level']
+}
+
+export interface AlertPolicy {
+  paused_until: string | null
+  remind_hours: number
+  send_resolved: boolean
+  new_errors: boolean
+  disk_percent: number
+}
+
+export interface AlertSettings extends AlertPolicy {
+  channels: AlertChannel[]
+}

@@ -41,7 +41,7 @@ flowchart TB
 | `ad-edge` | Traefik, api, worker | panel routing |
 | `ad-services` (internal) | shared Postgres, Redis, RabbitMQ, worker | provisioning |
 | `ad-env-<id>` | one environment's apps, plus Traefik, Alloy and the shared services | app traffic, isolated per environment |
-| `ad-observability` | observability stack, api | telemetry queries; Grafana and GlitchTip also join `ad-edge` |
+| `ad-observability` | observability stack, api, worker | telemetry queries, alert rules; Grafana and GlitchTip also join `ad-edge` |
 
 Only Traefik publishes public ports. The worker re-attaches Traefik, Alloy and the shared services to
 environment networks every 30 s, because recreating a compose container drops those attachments.
@@ -59,8 +59,8 @@ Docker's default address pools allow roughly 30 bridge networks; `install.sh` wi
 | `deployments` | state machine, builds, logs, rollback |
 | `networking` | domains, Traefik files, Cloudflare |
 | `github` | App, installations, webhooks, previews |
-| `observability` | Loki / Prometheus / Tempo queries, dashboards, errors from Sentry SDKs |
-| `operations` | backups, audit, events, cleanup |
+| `observability` | Loki / Prometheus / Tempo queries, dashboards, errors from Sentry SDKs, alert rules |
+| `operations` | backups, audit, events, alert channels, cleanup |
 
 Every module has the same three folders:
 

@@ -62,6 +62,6 @@ async def reconcile_routes() -> None:
 @periodic(10)
 async def sync_platform_routes() -> None:
     config = get_config()
-    hosts = {GRAFANA: config.grafana_domain, GLITCHTIP: config.glitchtip_host}
+    hosts = {GRAFANA: config.grafana_host, GLITCHTIP: config.glitchtip_host}
     handler = SyncPlatformRoutesCommandHandler(SAUnitOfWork(), get_routes(), get_verifier(), hosts)
     await handler.handle(SyncPlatformRoutesCommand())

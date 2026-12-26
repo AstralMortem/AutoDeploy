@@ -99,7 +99,7 @@ Celery needs one extra setting with the shared Redis: see [Celery with the share
 | Preview pull requests | Project > pick a staging environment > *Create previews for pull requests* |
 | Reach another application in the environment | Use its name as the host: `http://api:8000` |
 | Restore one database | **Settings > Backups** |
-| Get alerts in Slack or Discord | **Settings > Notifications** |
+| Get alerts in Slack, Discord or Telegram | **Alerts > Configuration** |
 | Back up now | `sudo ./scripts/backup.sh` |
 | Upgrade | `sudo ./scripts/upgrade.sh` |
 | Move to a new server | [Restore a whole server](docs/operations.md#backups) |

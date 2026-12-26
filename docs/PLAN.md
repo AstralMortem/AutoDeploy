@@ -34,7 +34,7 @@ no destructive cleanup without a dependency check.
 | 14 Apply a changed `autodeploy.yaml` | `phase/14-apply-blueprint` | done (not yet tried against real GitHub) |
 | 15 Monitoring page with own dashboard editor | `phase/15-dashboards` | done (tried against real Prometheus and Loki with generated data, not on a server) |
 | 16 Errors in the panel, with an own receiver for Sentry SDKs | `phase/16-errors` | done (tried with the Python, Node and browser SDKs through Traefik, not on a server) |
-| 17 Alert rules in the panel; Grafana becomes optional | none | planned |
+| 17 Alert rules and channels in the panel; Grafana is optional | `phase/17-alerts` | done (rules tried against real Prometheus and Loki with generated data; not on a server, nor with real Slack or Telegram) |
 | 18 Dashboards and alerts in `autodeploy.yaml` | none | planned |
 
 ## What changed from the original plan, and why
@@ -68,7 +68,7 @@ Simplified:
 | Remote-server abstraction | one `DockerEngine` class | the class is the seam; no second implementation yet |
 
 Deferred (phase 10): compose apps, buildpacks, scheduled jobs, remote servers, S3 backup targets,
-extra database providers, email/Telegram/Discord/Slack channels beyond a generic webhook,
+extra database providers, alerts by e-mail,
 Cloudflare Tunnel.
 
 ## Phases

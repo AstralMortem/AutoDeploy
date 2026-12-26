@@ -23,6 +23,7 @@ class SAEventRepository(BaseSARepository[Event, EventORM, EventID], IEventReposi
             key=model.key,
             created_at=model.created_at,
             resolved_at=model.resolved_at,
+            notified_at=model.notified_at,
         )
 
     def update_model(self, model: EventORM, entity: Event) -> None:
@@ -33,6 +34,7 @@ class SAEventRepository(BaseSARepository[Event, EventORM, EventID], IEventReposi
         model.key = entity.key
         model.created_at = entity.created_at
         model.resolved_at = entity.resolved_at
+        model.notified_at = entity.notified_at
 
     async def get_open(self, key: str) -> Event | None:
         return await self._first(select(EventORM).where(EventORM.key == key, EventORM.resolved_at.is_(None)))

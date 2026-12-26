@@ -16,6 +16,14 @@ class DashboardORM(EntityORM):
     content: Mapped[dict[str, Any]]  # variables and panels
 
 
+class AlertRuleORM(EntityORM):
+    __tablename__ = "alert_rules"
+
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    enabled: Mapped[bool]
+    content: Mapped[dict[str, Any]]
+
+
 class IssueORM(EntityORM):
     __tablename__ = "issues"
     __table_args__ = (
@@ -32,6 +40,7 @@ class IssueORM(EntityORM):
     count: Mapped[int] = mapped_column(BigInteger)
     last_seen: Mapped[datetime]
     release: Mapped[str | None] = mapped_column(String(200))
+    announced: Mapped[bool]  # a notification was sent, or was not wanted
 
 
 class IssueEventORM(EntityORM):

@@ -197,8 +197,9 @@ async def test_alert_opens_once_and_resolves(
         return httpx.Response(200)
 
     hook = "https://hooks.example.com/secret-path"
-    assert (await client.put("/api/v1/settings/notifications", json={"webhook_url": hook})).status_code == 204
-    assert "secret-path" not in (await client.get("/api/v1/settings/notifications")).text
+    channel = {"name": "Chat", "kind": "webhook", "webhook_url": hook}
+    assert (await client.post("/api/v1/settings/alerting/channels", json=channel)).status_code == 204
+    assert "secret-path" not in (await client.get("/api/v1/settings/alerting")).text
 
     async def disk(used: int) -> None:
         status = replace(HostMonitor(get_config().traefik_dir).read(), disk_total=100, disk_used=used)
@@ -215,9 +216,9 @@ async def test_alert_opens_once_and_resolves(
     with monkeypatch.context() as patch:
         patch.setattr(httpx.AsyncClient, "post", post)
         await drain()
-    assert [item["title"] for item in sent] == [
-        "The disk is almost full",
-        "Resolved: The disk is almost full",
+    assert sorted(item["title"] for item in sent) == [
+        "\u2705 Resolved: The disk is almost full",
+        "\U0001f6a8 The disk is almost full",
     ]
     assert sent[0]["url"] == hook
 

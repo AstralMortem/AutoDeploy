@@ -18,6 +18,7 @@ class Event(IDEntity[EventID]):
     key: str | None
     created_at: datetime
     resolved_at: datetime | None = None
+    notified_at: datetime | None = None  # None: nobody was told, for example during a pause
 
     @classmethod
     def create(

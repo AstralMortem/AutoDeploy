@@ -42,6 +42,7 @@ Everything is set in `platform.env`. After an edit run `sudo ./scripts/install.s
 | Setting | Meaning |
 |---|---|
 | `OBSERVABILITY` | `true` or `false`. Turning it off does not stop it: run `scripts/observability.sh down` |
+| `GRAFANA` | `false` stops Grafana and frees its memory; its data stays. [Dashboards](#dashboards-in-the-panel) and [alerts](#alerts) in the panel work without it |
 | `GRAFANA_DOMAIN` | public hostname, for example `grafana.example.com`. Point its DNS at the server; Traefik adds HTTPS |
 | `GRAFANA_ADMIN_PASSWORD` | generated; the user is `admin`. Only read on the first start |
 | `COMPOSE_PROFILES` | add `,glitchtip` for GlitchTip. [Errors in the panel](#errors) work without it |
@@ -58,7 +59,7 @@ Without a domain Grafana is on `127.0.0.1:3003` and GlitchTip on `127.0.0.1:3004
 
 Applications deployed before the stack was added get their `OTEL_*` variables with their next deployment.
 
-For alerts in Telegram, choose the contact point `telegram` once in Grafana under **Alerting > Notification
+[Alerts of the panel](#alerts) need none of the following. To get alerts from Grafana in Telegram, choose the contact point `telegram` once in Grafana under **Alerting > Notification
 policies**. In GlitchTip, add the webhook `http://telegram-bot:8080/glitchtip` to a project's alerts.
 
 ## Dashboards in the panel
@@ -83,6 +84,30 @@ other users run saved queries only. Dashboards are in AutoDeploy's database, and
 
 A chart shows at most 30 lines and a table 500 rows. The four dashboards are in
 `apps/api/autodeploy/observability/infrastructure/built_in.json`.
+
+## Alerts
+
+**Alerts** shows what is wrong now, the rules, and for administrators the configuration.
+
+**Rules** need the observability stack. The worker runs each query every minute and compares every series with the
+limit; each series is an alert of its own, at most 20 of one rule. A series over the limit is *pending* until the
+minutes of the rule have passed. No data is no alert. When Prometheus or Loki does not answer for 5 minutes, alerts
+stay as they are and that is reported itself.
+
+Twelve rules are there from the start. They are ordinary rules: change, turn off or delete them. An upgrade does not
+bring them back.
+
+**Configuration** applies to every alert, also those that need no stack: a full disk, crashing applications,
+unhealthy services, certificates, failed deployments and backups, new errors.
+
+- **Channels** are webhooks (Slack, Discord, Mattermost, Google Chat) and Telegram bots. Each has a lowest level.
+  URLs and tokens are stored encrypted and never shown again.
+- **Pause all** holds messages back for some hours, for example during maintenance. Alerts that are still open then
+  are sent. What ended meanwhile, and single events such as a failed deployment, are only in **Activity**.
+- Messages can repeat while an alert is open, and tell when it is gone.
+
+Grafana keeps its own rules. If you connected its contact point `telegram`, the same problem can now be reported
+twice: disconnect that contact point, or set `GRAFANA=false`.
 
 ## What an application gets
 

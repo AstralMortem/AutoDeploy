@@ -1,6 +1,7 @@
 """Worker only."""
 
 from typing import Any
+from uuid import UUID
 
 from autodeploy.operations.core.application.commands import (
     CheckAlertsCommand,
@@ -22,9 +23,11 @@ from autodeploy.operations.core.application.handlers.backups import (
 )
 from autodeploy.operations.core.application.handlers.history import PurgeHistoryCommandHandler
 from autodeploy.operations.core.application.handlers.notifications import SendNotificationCommandHandler
+from autodeploy.operations.core.domain.enums import EventLevel
+from autodeploy.operations.core.domain.ids import ChannelID
 from autodeploy.operations.infrastructure.backups import DiskBackupStore
 from autodeploy.operations.infrastructure.certificates import TraefikCertificateProbe
-from autodeploy.operations.infrastructure.notifier import WebhookNotifier
+from autodeploy.operations.infrastructure.notifier import HttpNotifier
 from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.resources.presentation.providers import get_providers
 from autodeploy.runtime.presentation.worker_providers import get_engine
@@ -63,9 +66,13 @@ async def schedule() -> None:
 @job("notification.send")
 async def send(ctx: JobContext) -> None:
     command = SendNotificationCommand(
-        title=ctx.payload["title"], message=ctx.payload["message"], link=ctx.payload["link"]
+        channel_id=ChannelID(UUID(ctx.payload["channel"])),
+        level=EventLevel(ctx.payload["level"]),
+        title=ctx.payload["title"],
+        message=ctx.payload["message"],
+        link=ctx.payload["link"],
     )
-    await SendNotificationCommandHandler(SAUnitOfWork(), WebhookNotifier(), get_cipher()).handle(command)
+    await SendNotificationCommandHandler(SAUnitOfWork(), HttpNotifier(), get_cipher()).handle(command)
 
 
 @periodic(60)

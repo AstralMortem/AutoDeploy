@@ -3,7 +3,7 @@ from typing import Protocol
 
 from autodeploy.networking.core.application.ports import INetworkingUnitOfWork
 from autodeploy.operations.core.domain.repository import IAuditRepository, IEventRepository
-from autodeploy.operations.core.domain.settings import Backup, BackupItem
+from autodeploy.operations.core.domain.settings import Backup, BackupItem, Channel
 from autodeploy.resources.core.application.ports import IResourcesUnitOfWork
 from autodeploy.shared.core.application.ports.uow import IUnitOfWork
 
@@ -48,7 +48,7 @@ class IBackupStore(Protocol):
 
 
 class INotifier(Protocol):
-    async def send(self, url: str, *, title: str, message: str, text: str) -> None: ...
+    async def send(self, channel: Channel, secret: str, *, title: str, message: str, text: str) -> None: ...
 
 
 class ICertificateProbe(Protocol):

@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from autodeploy.identity.core.domain.settings import PlatformSettings
 from autodeploy.observability.core.application.commands import (
+    AnnounceIssuesCommand,
     PurgeIssuesCommand,
     RecordErrorsCommand,
     SetIssueStatusCommand,
@@ -18,15 +19,25 @@ from autodeploy.observability.core.application.queries import (
 )
 from autodeploy.observability.core.application.services import error_dsn
 from autodeploy.observability.core.domain.entities import Issue
+from autodeploy.observability.core.domain.enums import IssueLevel
 from autodeploy.observability.core.domain.ids import IssueID
 from autodeploy.observability.core.domain.reports import read_report
+from autodeploy.operations.core.application.services import alert_settings, emit
+from autodeploy.operations.core.domain.enums import EventLevel
 from autodeploy.projects.core.application.services import get_application
+from autodeploy.projects.core.domain.entities import Application
 from autodeploy.shared.core.application.handlers import CommandHandler, QueryHandler
 from autodeploy.shared.core.application.ports.cipher import ICipher
 from autodeploy.shared.core.domain import clock
 
 KEEP_DAYS = 30
 MAX_ISSUES = 200  # in one answer
+# Those worth a notification.
+_LEVELS = {
+    IssueLevel.FATAL: EventLevel.ERROR,
+    IssueLevel.ERROR: EventLevel.ERROR,
+    IssueLevel.WARNING: EventLevel.WARNING,
+}
 
 
 class _IssueHandler:
@@ -63,6 +74,31 @@ class PurgeIssuesCommandHandler(_IssueHandler, CommandHandler[PurgeIssuesCommand
         async with self._uow:
             await self._uow.issues.purge(clock.now() - timedelta(days=KEEP_DAYS))
             await self._uow.commit()
+
+
+class AnnounceIssuesCommandHandler(_IssueHandler, CommandHandler[AnnounceIssuesCommand, None]):
+    """One notification per application for all its new errors, however many there are."""
+
+    async def handle(self, cmd: AnnounceIssuesCommand) -> None:
+        async with self._uow:
+            issues = [issue for issue in await self._uow.issues.take_unannounced() if issue.level in _LEVELS]
+            if issues and (await alert_settings(self._uow)).new_errors:
+                ids = {issue.application_id for issue in issues}
+                for application in await self._uow.applications.list_by_ids(ids):
+                    await self._announce(
+                        application, [issue for issue in issues if issue.application_id == application.id]
+                    )
+            await self._uow.commit()
+
+    async def _announce(self, application: Application, issues: list[Issue]) -> None:
+        level = max((_LEVELS[issue.level] for issue in issues), key=lambda level: level.rank)
+        if len(issues) == 1:
+            title, message = f"New error in {application.label}", issues[0].title
+            link = f"/errors/{issues[0].id}"
+        else:
+            title, link = f"{len(issues)} new errors in {application.label}", "/errors"
+            message = "\n".join(issue.title for issue in issues[:5])
+        await emit(self._uow, level, title, message, link)
 
 
 class ListIssuesQueryHandler(_IssueHandler, QueryHandler[ListIssuesQuery, list[IssueResultDTO]]):
