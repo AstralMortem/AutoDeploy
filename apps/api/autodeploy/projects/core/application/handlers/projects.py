@@ -3,7 +3,7 @@ from autodeploy.projects.core.application.commands import (
     DeleteProjectCommand,
     UpdateProjectCommand,
 )
-from autodeploy.projects.core.application.exceptions import NameTaken, ProjectNotFound
+from autodeploy.projects.core.application.exceptions import ProjectNotFound
 from autodeploy.projects.core.application.ports import IProjectsUnitOfWork
 from autodeploy.projects.core.application.queries import (
     EnvironmentResultDTO,
@@ -11,8 +11,8 @@ from autodeploy.projects.core.application.queries import (
     ListProjectsQuery,
     ProjectResultDTO,
 )
-from autodeploy.projects.core.application.services import create_environment, delete_environment
-from autodeploy.projects.core.domain.entities import PRODUCTION, Project
+from autodeploy.projects.core.application.services import create_project, delete_environment
+from autodeploy.projects.core.domain.entities import Project
 from autodeploy.projects.core.domain.ids import ProjectID
 from autodeploy.shared.core.application.handlers import CommandHandler, QueryHandler
 
@@ -67,11 +67,7 @@ class CreateProjectCommandHandler(CommandHandler[CreateProjectCommand, ProjectRe
 
     async def handle(self, cmd: CreateProjectCommand) -> ProjectResultDTO:
         async with self._uow:
-            if await self._uow.projects.is_name_taken(cmd.name):
-                raise NameTaken(f"A project named {cmd.name} already exists")
-            project = Project.create(name=cmd.name, description=cmd.description)
-            await self._uow.projects.add(project)
-            environment = await create_environment(self._uow, project, PRODUCTION)
+            project, environment = await create_project(self._uow, cmd.name, cmd.description)
             await self._uow.commit()
         return ProjectResultDTO.from_entity(project, [EnvironmentResultDTO.from_entity(environment, [])])
 

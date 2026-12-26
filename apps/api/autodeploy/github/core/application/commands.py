@@ -3,6 +3,9 @@ from typing import Any
 
 from autodeploy.deployments.core.domain.ids import DeploymentID
 from autodeploy.github.core.domain.entities import DeliveryID, Installation
+from autodeploy.projects.core.application.commands import VariableInput
+from autodeploy.projects.core.domain.value_objects import AppConfig
+from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.shared.core.application.commands import Command, CommandResultDTO
 
 
@@ -102,3 +105,28 @@ class ManifestResultDTO(CommandResultDTO):
 
     url: str
     manifest: dict[str, Any]
+
+
+@dataclass(slots=True, frozen=True)
+class ServiceUse:
+    name: str
+    variable: str | None  # None: the default of its kind
+    scheme: str | None
+
+
+@dataclass(slots=True, frozen=True)
+class BlueprintApplication:
+    name: str
+    config: AppConfig
+    services: list[ServiceUse]
+    variables: list[VariableInput]
+    domains: list[str]
+
+
+@dataclass(slots=True, frozen=True)
+class CreateFromBlueprintCommand(Command):
+    name: str
+    description: str
+    services: dict[str, ResourceKind]
+    applications: list[BlueprintApplication]
+    created_by: str

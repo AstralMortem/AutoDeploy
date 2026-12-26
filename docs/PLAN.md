@@ -30,6 +30,7 @@ no destructive cleanup without a dependency check.
 | 10 Advanced capabilities | none | deferred until there is real usage |
 | 11 Clean architecture, CQRS in every backend module | `phase/11-clean-architecture` | done (upgrade of a live server not yet tried) |
 | 12 Observability stack in this repository | `phase/12-observability-in-repo` | done (upgrade of a server with existing data not yet tried) |
+| 13 Projects from an `autodeploy.yaml` | `phase/13-blueprint` | done (not yet tried against real GitHub) |
 
 ## What changed from the original plan, and why
 

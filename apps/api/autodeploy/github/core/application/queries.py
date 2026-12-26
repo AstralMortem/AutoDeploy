@@ -29,6 +29,13 @@ class ListCommitsQuery(Query):
 
 
 @dataclass(slots=True, frozen=True)
+class ReadBlueprintQuery(Query):
+    installation_id: InstallationID
+    repository: str
+    branch: str
+
+
+@dataclass(slots=True, frozen=True)
 class InstallationDTO(QueryResultDTO):
     id: int
     account: str

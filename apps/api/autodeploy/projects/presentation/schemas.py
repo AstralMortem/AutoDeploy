@@ -48,6 +48,15 @@ def _not_reserved(value: str) -> str:
     return value
 
 
+AppName = Annotated[Name, AfterValidator(_not_reserved)]
+
+
+def explain(error: ValidationError) -> str:
+    return "; ".join(
+        f"{'.'.join(map(str, e['loc']))}: {e['msg'].removeprefix('Value error, ')}" for e in error.errors()
+    )
+
+
 class Volume(BaseModel):
     name: Name
     path: str = Field(pattern=r"^/[^:\x00]+$", max_length=200)
@@ -87,7 +96,7 @@ class AppConfig(BaseModel):
 
 
 class AppCreate(AppConfig):
-    name: Annotated[Name, AfterValidator(_not_reserved)]
+    name: AppName
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -114,11 +123,7 @@ class AppChanges(AppConfig):
         try:
             return cls.model_validate(body)
         except ValidationError as error:
-            problems = [
-                f"{'.'.join(map(str, e['loc']))}: {e['msg'].removeprefix('Value error, ')}"
-                for e in error.errors()
-            ]
-            raise InvalidSettings("; ".join(problems)) from None
+            raise InvalidSettings(explain(error)) from None
 
     def to_dto(self, application_id: UUID) -> UpdateApplicationCommand:
         return UpdateApplicationCommand(

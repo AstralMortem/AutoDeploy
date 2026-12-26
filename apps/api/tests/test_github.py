@@ -1,6 +1,9 @@
+import base64
 import hashlib
 import hmac
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -11,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import select
 
 from autodeploy.deployments.infrastructure.orm import DeploymentORM
+from autodeploy.github.core.application.exceptions import GitHubNotFound
 from autodeploy.github.infrastructure.client import get_github
 from autodeploy.github.infrastructure.orm import GitHubInstallationORM
 from autodeploy.github.presentation.jobs import sweep
@@ -37,6 +41,7 @@ class FakeProvider:
 class FakeGitHub:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, Any]] = []
+        self.blueprint: str | None = None
 
     async def call(self, method: str, path: str, token: str | None = None, **options: Any) -> Any:
         self.calls.append((method, path, options.get("json")))
@@ -56,6 +61,11 @@ class FakeGitHub:
             return {
                 "repositories": [{"full_name": n, "private": True, "default_branch": "main"} for n in names]
             }
+        if path.endswith("/contents/autodeploy.yaml"):
+            if self.blueprint is None:
+                raise GitHubNotFound("GitHub answered 404: Not Found")
+            assert options["params"] == {"ref": "main"}
+            return {"content": base64.encodebytes(self.blueprint.encode()).decode()}
         if path.endswith(("/deployments", "/check-runs")):
             return {"id": 99}
         return None
@@ -210,15 +220,12 @@ async def previews(client: httpx.AsyncClient, app: dict[str, Any]) -> list[dict[
 
 
 async def test_preview_lifecycle(
-    client: httpx.AsyncClient, fake: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+    client: httpx.AsyncClient, fake: FakeGitHub, installed: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
         "autodeploy.resources.presentation.jobs.get_providers",
         lambda: {ResourceKind.POSTGRES: FakeProvider()},
     )
-    async with session_scope() as session:
-        kinds = {kind: ServiceStatus(installed=True, healthy=True) for kind in get_providers()}
-        await SASettingsStore(session).put(ServicesStatus(services=kinds))
     app = await make_app(client, **GITHUB, branch="main")
     environment = app["environment"]["id"]
     other = {"name": "cache-ui", "image": "nginx:alpine", "port": 80}
@@ -309,3 +316,104 @@ async def test_check_runs(client: httpx.AsyncClient, fake: FakeGitHub) -> None:
     assert checks[0][1]["head_sha"] == "a" * 40
     assert checks[-1][0] == "PATCH"
     assert checks[-1][1]["conclusion"] == "failure"
+
+
+REF = {"installation_id": 42, "repository": "acme/shop", "branch": "main"}
+
+
+@pytest.fixture
+async def installed() -> None:
+    """The shared services are there."""
+    async with session_scope() as session:
+        kinds = {kind: ServiceStatus(installed=True, healthy=True) for kind in get_providers()}
+        await SASettingsStore(session).put(ServicesStatus(services=kinds))
+
+
+async def test_project_from_blueprint(client: httpx.AsyncClient, fake: FakeGitHub, installed: None) -> None:
+    assert (await client.get("/api/v1/github/blueprint", params=REF)).status_code == 404
+    # The example in the documentation, so that it stays correct.
+    guide = (Path(__file__).parents[3] / "docs/autodeploy-yaml.md").read_text()
+    example = re.search(r"```yaml\n(.*?)```", guide, re.DOTALL)
+    assert example
+    fake.blueprint = example[1]
+    found = (await client.get("/api/v1/github/blueprint", params=REF)).json()
+    assert found["services"] == {"db": "postgres", "cache": "redis"}
+    assert [item["name"] for item in found["applications"]] == ["api", "worker"]
+    assert found["secrets"] == ["SECRET_KEY"]
+
+    body = {**REF, "name": "shop"}
+    refused = await client.post("/api/v1/github/projects", json=body)
+    assert refused.status_code == 400 and "SECRET_KEY" in refused.text
+    created = await client.post("/api/v1/github/projects", json={**body, "secrets": {"SECRET_KEY": "s3cret"}})
+    assert created.status_code == 201, created.text
+
+    project = (await client.get(f"/api/v1/projects/{created.json()['id']}")).json()
+    (environment,) = project["environments"]
+    apps = {item["name"]: f"/api/v1/applications/{item['id']}" for item in environment["applications"]}
+    api, worker = [(await client.get(apps[name])).json() for name in ("api", "worker")]
+    assert (api["source"], api["repository"], api["branch"]) == ("github", "acme/shop", "main")
+    assert (api["port"], api["health_path"], worker["port"]) == (8000, "/health", None)
+    links = (await client.get(f"{apps['api']}/links")).json()
+    assert {item["resource_name"] for item in links} == {"db", "cache"}
+    variables = {item["name"]: item for item in (await client.get(f"{apps['worker']}/variables")).json()}
+    assert variables["LOG_LEVEL"]["value"] == "info"
+    assert variables["SECRET_KEY"]["is_secret"] and variables["SECRET_KEY"]["value"] is None
+    domains = (await client.get(f"{apps['api']}/domains")).json()
+    assert [item["hostname"] for item in domains] == ["api.example.com"]
+    deployments = (await client.get("/api/v1/deployments")).json()
+    assert {item["application"]["name"] for item in deployments} == {"api", "worker"}
+
+    # The domain is taken now, so a second project must not be created halfway.
+    again = {**body, "name": "shop 2", "secrets": {"SECRET_KEY": "x"}}
+    assert (await client.post("/api/v1/github/projects", json=again)).status_code == 409
+    assert len((await client.get("/api/v1/projects")).json()) == 1
+    assert len((await client.get("/api/v1/resources")).json()) == 2
+
+
+async def test_static_site_in_blueprint(client: httpx.AsyncClient, fake: FakeGitHub) -> None:
+    fake.blueprint = "applications: {web: {build_strategy: static, domains: [www.example.com]}}"
+    found = (await client.get("/api/v1/github/blueprint", params=REF)).json()
+    assert found["applications"][0]["port"] == 80
+
+
+async def test_blueprint_values_stay_as_written(client: httpx.AsyncClient, fake: FakeGitHub) -> None:
+    fake.blueprint = (
+        "applications: {web: {image: 'nginx:alpine', port: 80, variables: {A: 1.10, B: yes, C: 2024-01-01}}}"
+    )
+    created = await client.post("/api/v1/github/projects", json={**REF, "name": "web"})
+    assert created.status_code == 201, created.text
+    project = (await client.get(f"/api/v1/projects/{created.json()['id']}")).json()
+    app = project["environments"][0]["applications"][0]["id"]
+    rows = (await client.get(f"/api/v1/applications/{app}/variables")).json()
+    assert [row["value"] for row in rows] == ["1.10", "yes", "2024-01-01"]
+    assert (await client.get(f"/api/v1/applications/{app}")).json()["source"] == "image"
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("# nothing yet", "valid dictionary"),
+        ("applications: [", "not valid YAML"),
+        ("[" * 50_000, "not valid YAML"),
+        ("a: 1\n" * 20_000, "larger than"),
+        ("applications: {}", "at least 1"),
+        ("applications: {web: {prot: 80}}", "applications.web.prot"),
+        ("applications: {postgres: {port: 80}}", "reserved"),
+        ("applications: {web: {port: http}}", "applications.web.port"),
+        ("applications: {web: {repository: evil/x}}", "cannot be set here"),
+        ("applications: {web: {services: [db]}}", "not under services"),
+        ("services: {db: mysql}\napplications: {web: {}}", "services.db"),
+        ("applications: {web: {health_path: /health}}", "needs a port"),
+        ("applications: {web: {domains: [a.example.com]}}", "domains need a port"),
+        ("applications: {web: {variables: {A: b}, secrets: [A]}}", "either a variable or a secret"),
+    ],
+)
+async def test_bad_blueprints(client: httpx.AsyncClient, fake: FakeGitHub, text: str, problem: str) -> None:
+    fake.blueprint = text
+    for response in (
+        await client.get("/api/v1/github/blueprint", params=REF),
+        await client.post("/api/v1/github/projects", json={**REF, "name": "x"}),
+    ):
+        assert response.status_code == 400, response.text
+        assert problem in response.json()["detail"]
+    assert (await client.get("/api/v1/projects")).json() == []
