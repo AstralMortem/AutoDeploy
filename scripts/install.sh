@@ -108,7 +108,7 @@ check_ports() {
   docker container inspect ad-traefik >/dev/null 2>&1 && return
   local port
   for port in $(sed -n 's/^HTTPS\?_PORT=//p' "$ENV_FILE"); do
-    ! ss -ltnH "sport = :$port" | grep -q . || die "port $port is in use. Stop that service, or change it in $ENV_FILE"
+    [[ -z $(ss -ltnH "sport = :$port") ]] || die "port $port is in use. Stop that service, or change it in $ENV_FILE"
   done
 }
 
@@ -118,7 +118,9 @@ start() {
   compose up -d --wait --wait-timeout 180 --remove-orphans
   if grep -q '^OBSERVABILITY=true' "$ENV_FILE"; then
     say "Starting the observability stack"
-    AUTODEPLOY_ENV=$ENV_FILE "$SOURCE/scripts/observability.sh" up $([[ ${PROFILE:-} != full ]] || echo all) ||
+    local services=()
+    [[ ${PROFILE:-} != full ]] || services=(all)
+    AUTODEPLOY_ENV=$ENV_FILE "$SOURCE/scripts/observability.sh" up "${services[@]}" ||
       warn "the observability stack did not start; the platform works without it"
   elif [[ ${PROFILE:-standard} != minimal ]]; then
     warn "no metrics, traces or log history: set OBSERVABILITY_SRC and run this again to add them"

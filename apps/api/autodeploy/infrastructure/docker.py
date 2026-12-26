@@ -116,8 +116,17 @@ class DockerEngine:
             return False
         if network not in info["NetworkSettings"]["Networks"]:
             body = {"Container": container, "EndpointConfig": {"Aliases": aliases or []}}
-            await self._call("POST", f"/networks/{network}/connect", json=body)
+            try:
+                await self._call("POST", f"/networks/{network}/connect", json=body)
+            except DockerError:
+                # Two deployments may attach it at the same time.
+                info = await self.inspect(container)
+                if info is None or network not in info["NetworkSettings"]["Networks"]:
+                    raise
         return True
+
+    async def volumes(self) -> set[str]:
+        return {item["Name"] for item in (await self._call("GET", "/volumes")).json()["Volumes"] or []}
 
     # --- containers
 

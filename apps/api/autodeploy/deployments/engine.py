@@ -24,6 +24,7 @@ from autodeploy.github.client import installation_token
 from autodeploy.infrastructure.containers import APP_LABEL, attach_platform, container_spec, image_repository
 from autodeploy.infrastructure.docker import DockerEngine, get_docker
 from autodeploy.networking.jobs import sync_routes
+from autodeploy.operations.events import emit
 from autodeploy.projects.schemas import AppConfig
 from autodeploy.resources.service import linked_variables, wait_for_resources
 
@@ -147,6 +148,11 @@ class DeploymentRun:
             row.error = error
             row.move_to(status)
             await report(session, row)
+            if status == "failed":
+                app = row.application
+                place = f"{app.environment.project.name} / {app.environment.name}"
+                title = f"Deployment of {app.name} ({place}) failed"
+                await emit(session, "error", title, error or "", f"/deployments/{row.id}")
 
     async def _resolve_image(self) -> str:
         if existing := self.deployment.image:

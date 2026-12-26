@@ -211,3 +211,36 @@ export interface Span {
   duration_ms: number
   error: boolean
 }
+
+export interface PlatformEvent {
+  id: string
+  created_at: string
+  level: 'info' | 'warning' | 'error'
+  title: string
+  message: string
+  link: string | null
+  key: string | null
+  resolved_at: string | null
+}
+
+export interface AuditEntry {
+  id: string
+  created_at: string
+  email: string
+  ip: string
+  method: string
+  path: string
+  status: number
+}
+
+export interface BackupItem {
+  path: string
+  label: string
+  size: number
+}
+
+export interface BackupStatus {
+  settings: { hour: number | null, keep: number }
+  backups: { name: string, created_at: string, items: BackupItem[] }[]
+  running: boolean
+}

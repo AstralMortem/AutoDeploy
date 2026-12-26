@@ -81,9 +81,8 @@ erDiagram
   JOB { string status }
   GITHUB_INSTALLATION { bigint id PK }
   GITHUB_EVENT { string delivery_id PK }
-  BACKUP { string status }
-  AUDIT_EVENT { string action }
-  EVENT { string kind }
+  AUDIT_ENTRY { string path }
+  EVENT { string key }
 ```
 
 - Deleting a project, environment or app cascades to its rows; the API refuses while containers or
@@ -171,6 +170,8 @@ Nuxt 4 in SPA mode with Nuxt UI v4. Pages: overview, projects, application (depl
 domains, resources, logs, metrics, traces, settings), deployments, infrastructure, GitHub, settings.
 
 ## Install, upgrade, recovery
+
+How to do it: [operations.md](operations.md).
 
 - `install.sh` is idempotent: it creates missing files and never rewrites an existing `platform.env`.
 - `upgrade.sh`: backup, fetch, build, migrate, restart. Migrations are forward-only; recovery is a restore.

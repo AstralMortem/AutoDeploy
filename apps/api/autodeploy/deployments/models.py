@@ -34,7 +34,9 @@ class Deployment(Entity):
 
     application_id: Mapped[UUID] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(String(16), default="queued")
-    trigger: Mapped[str] = mapped_column(String(16))  # manual | push | pull_request | rollback | credentials
+    trigger: Mapped[str] = mapped_column(
+        String(16)
+    )  # manual | push | pull_request | rollback | credentials | restore
     created_by: Mapped[str] = mapped_column(String(320))
     image: Mapped[str | None] = mapped_column(String(300))
     ref: Mapped[str | None] = mapped_column(String(250))  # branch, tag or commit that was asked for

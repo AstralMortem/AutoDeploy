@@ -33,6 +33,6 @@ case ${1:-} in
     [[ $# -gt 0 ]] || set -- grafana alloy node-exporter
     [[ $1 != all ]] || set --
     compose up -d --wait --wait-timeout 180 "$@" ;;
-  down) compose down ;;
-  *) die "usage: $0 up [service...|all] | down" ;;
+  down) shift; compose down "$@" ;;
+  *) die "usage: $0 up [service...|all] | down [--volumes]" ;;
 esac

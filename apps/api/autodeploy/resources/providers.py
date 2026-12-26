@@ -90,9 +90,11 @@ class RedisProvider:
     async def provision(self, name: str, password: str) -> None:
         async with self._client() as client:
             # Own keys and channels only. INFO is "dangerous" but many clients need it to connect.
+            # PSUBSCRIBE needs a rule equal to its pattern, so the ones Celery uses are listed.
+            celery = [f"&{name}:/0.{it}" for it in ("celery.pidbox", "celeryev/worker.*", "celeryev/*")]
             await client.execute_command(
                 *("ACL", "SETUSER", name, "reset", "on", f">{password}"),
-                *(f"~{name}:*", f"&{name}:*", "+@all", "-@admin", "-@dangerous", "+info"),
+                *(f"~{name}:*", f"&{name}:*", *celery, "+@all", "-@admin", "-@dangerous", "+info"),
             )
             await client.execute_command("ACL", "SAVE")
 

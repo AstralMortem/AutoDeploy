@@ -1,5 +1,6 @@
 <template>
   <AppPage title="Overview">
+    <OpenAlerts />
     <ServerCards />
     <section class="space-y-3">
       <div class="flex items-center justify-between">

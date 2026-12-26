@@ -67,8 +67,15 @@ async def test_resources_are_isolated(pair: tuple[str, list[dict[str, str]], lis
         async with Redis.from_url(reachable(mine["REDIS_URL"])) as client:
             assert mine["REDIS_KEY_PREFIX"] == f"{my_name}:"
             await client.set(f"{my_name}:a", "1")
+            for pattern in ("/0.celery.pidbox", "/0.celeryev/worker.*"):  # what a Celery worker needs
+                async with client.pubsub() as channel:
+                    await channel.psubscribe(f"{my_name}:{pattern}")
+                    assert (await channel.get_message(timeout=2) or {})["type"] == "psubscribe"
             for command in (
                 ("GET", f"{other_name}:a"),
+                ("PSUBSCRIBE", f"{other_name}:/0.celery.pidbox"),
+                ("PSUBSCRIBE", "*"),
+                ("PUBLISH", f"{other_name}:/0.celery.pidbox", "shutdown"),
                 ("FLUSHALL",),
                 ("ACL", "LIST"),
                 ("CONFIG", "GET", "*"),

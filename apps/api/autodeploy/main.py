@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from autodeploy.core.config import get_config
-from autodeploy.core.db import Db
+from autodeploy.core.db import Db, session_scope
 from autodeploy.core.errors import AppError
 from autodeploy.core.logging import configure_logging
 from autodeploy.deployments.router import router as deployments_router
@@ -22,6 +22,9 @@ from autodeploy.infrastructure.router import router as infrastructure_router
 from autodeploy.networking import verify
 from autodeploy.networking.router import router as networking_router
 from autodeploy.observability.router import router as observability_router
+from autodeploy.operations.models import AuditEntry
+from autodeploy.operations.router import admin as operations_admin_router
+from autodeploy.operations.router import router as operations_router
 from autodeploy.projects.router import router as projects_router
 from autodeploy.resources.router import router as resources_router
 
@@ -44,6 +47,8 @@ def create_app() -> FastAPI:
         github_router,
         networking_router,
         observability_router,
+        operations_router,
+        operations_admin_router,
     ):
         api.include_router(router)
     app.include_router(api)
@@ -54,6 +59,16 @@ def create_app() -> FastAPI:
         if request.method in UNSAFE and origin and urlsplit(origin).netloc != request.headers.get("host"):
             return JSONResponse({"detail": "Cross-origin request refused"}, 403)
         response = await call_next(request)
+        if request.method in UNSAFE and (email := getattr(request.state, "email", None)):
+            entry = AuditEntry(
+                email=email,
+                ip=request.client.host if request.client else "unknown",
+                method=request.method,
+                path=request.url.path[:300],
+                status=response.status_code,
+            )
+            async with session_scope() as session:
+                session.add(entry)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "same-origin"

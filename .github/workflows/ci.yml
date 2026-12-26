@@ -12,6 +12,11 @@ jobs:
       - run: make test-db
       - run: make -j -O check
       - run: uv export --project apps/api --no-dev -q -o requirements.txt && uvx pip-audit -r requirements.txt --disable-pip --require-hashes
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -S warning -s bash scripts/*.sh
   web:
     runs-on: ubuntu-latest
     steps:
