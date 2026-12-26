@@ -10,22 +10,32 @@ from typing import Any
 
 import httpx
 
-from autodeploy.observability.core.application.exceptions import NotInstalled, StackFailed
+from autodeploy.observability.core.application.exceptions import InvalidPanelQuery, NotInstalled, StackFailed
 from autodeploy.observability.core.application.ports import ITelemetry
 from autodeploy.observability.core.application.queries import (
     LogLineDTO,
     MetricsRow,
+    PanelDataDTO,
     SearchLogsQuery,
     SearchTracesQuery,
+    SeriesDTO,
     SpanDTO,
+    TableRowDTO,
     TraceDTO,
+    Values,
 )
+from autodeploy.observability.core.domain.enums import DataSource, PanelKind
+from autodeploy.observability.core.domain.value_objects import DashboardVariable, Panel
+from autodeploy.observability.infrastructure.panels import fill, fill_gaps, name_series, series_of
 from autodeploy.projects.core.domain.entities import Application
 
 LOKI = "http://obs-loki:3100"
 PROMETHEUS = "http://obs-prometheus:9090"
 TEMPO = "http://obs-tempo:3200"
 POINTS = 120
+MAX_LINES = 1000
+MAX_SERIES = 30  # more cannot be told apart in a chart
+MAX_ROWS = 500
 
 
 async def get(url: str, **params: Any) -> Any:
@@ -34,6 +44,12 @@ async def get(url: str, **params: Any) -> Any:
             response = await http.get(url, params=params)
     except httpx.HTTPError as error:
         raise StackFailed(f"The observability stack is not reachable: {type(error).__name__}") from error
+    if response.status_code in (400, 422):
+        try:
+            message = response.json()["error"]  # Prometheus; Loki answers in plain text
+        except ValueError, KeyError, TypeError:
+            message = response.text
+        raise InvalidPanelQuery(str(message)[:500])
     if response.is_error:
         raise StackFailed(f"The observability stack answered {response.status_code}: {response.text[:200]}")
     return response.json()
@@ -56,10 +72,16 @@ class GrafanaTelemetry(ITelemetry):
         if query.level:
             logql += f' | level=~"(?i){query.level[:4]}.*"'  # warn, WARNING, ...
         start = time.time_ns() - query.hours * 3600 * 10**9
-        found = await self._get(f"{LOKI}/loki/api/v1/query_range", query=logql, start=start, limit=1000)
+        return await self._lines(logql, start)
+
+    async def _lines(self, logql: str, start: int) -> list[LogLineDTO]:
+        found = await self._get(f"{LOKI}/loki/api/v1/query_range", query=logql, start=start, limit=MAX_LINES)
+        if found["data"].get("resultType", "streams") != "streams":
+            raise InvalidPanelQuery("This query returns numbers. Use another kind of panel")
         lines = [
             LogLineDTO(
                 at=datetime.fromtimestamp(int(at) / 1e9, UTC),
+                service=stream["stream"].get("service"),
                 level=stream["stream"].get("level"),
                 text=text,
                 trace_id=stream["stream"].get("trace_id"),
@@ -123,6 +145,46 @@ class GrafanaTelemetry(ITelemetry):
         ]
         return sorted(result, key=lambda trace: trace.started_at, reverse=True)
 
+    async def panel(self, panel: Panel, hours: int, values: Values) -> PanelDataDTO:
+        end, seconds = int(time.time()), hours * 3600
+        step = max(15, seconds // POINTS)
+        # Four scrapes: a rate needs at least two, also when one is late.
+        window = max(60, step)
+        queries = [fill(query.expression, values, window=window, seconds=seconds) for query in panel.queries]
+        if panel.kind is PanelKind.TEXT:
+            return PanelDataDTO()
+        if panel.kind is PanelKind.LOGS:
+            lines = await self._lines(queries[0], (end - seconds) * 10**9)
+            return PanelDataDTO(lines=lines, truncated=len(lines) >= MAX_LINES)
+        url = f"{PROMETHEUS}/api/v1/query"
+        if panel.source is DataSource.LOKI:
+            url = f"{LOKI}/loki/api/v1/query"
+        params: dict[str, Any] = {"time": end}
+        if panel.kind is PanelKind.LINE:
+            url, params = f"{url}_range", {"start": end - seconds, "end": end, "step": step}
+        answers = await asyncio.gather(*(self._get(url, query=query, **params) for query in queries))
+        if panel.kind is PanelKind.TABLE:
+            rows = _merge(answers)
+            return PanelDataDTO(rows=rows[:MAX_ROWS], truncated=len(rows) > MAX_ROWS)
+        series = [
+            SeriesDTO(label=name_series(panel.queries[index].label, labels), query=index, points=points)
+            for index, answer in enumerate(answers)
+            for labels, points in series_of(answer)
+        ]
+        if panel.kind is PanelKind.LINE:
+            series = fill_gaps(series, start=(end - seconds) * 1000, end=end * 1000, step=step * 1000)
+        return PanelDataDTO(series=series[:MAX_SERIES], truncated=len(series) > MAX_SERIES)
+
+    async def values(self, variable: DashboardVariable) -> list[str]:
+        if variable.source is DataSource.LOKI:
+            url = f"{LOKI}/loki/api/v1/label/{variable.field}/values"
+            params = {"query": variable.selector} if variable.selector else {}
+        else:
+            url = f"{PROMETHEUS}/api/v1/label/{variable.field}/values"
+            params = {"match[]": variable.selector} if variable.selector else {}
+        found = await self._get(url, **params)
+        return sorted(found.get("data") or [])
+
     async def trace(self, trace_id: str) -> list[SpanDTO]:
         found = await self._get(f"{TEMPO}/api/traces/{trace_id}")
         spans: list[tuple[int, str, dict[str, Any]]] = []
@@ -144,6 +206,16 @@ class GrafanaTelemetry(ITelemetry):
             )
             for start, service, span in spans
         ]
+
+
+def _merge(answers: list[dict[str, Any]]) -> list[TableRowDTO]:
+    """One row per set of labels, one value per query."""
+    rows: dict[tuple[tuple[str, str], ...], list[float | None]] = {}
+    for index, answer in enumerate(answers):
+        for labels, points in series_of(answer):
+            key = tuple(sorted((name, value) for name, value in labels.items() if name != "__name__"))
+            rows.setdefault(key, [None] * len(answers))[index] = points[-1][1]
+    return [TableRowDTO(labels=dict(key), values=rows[key]) for key in sorted(rows)]
 
 
 def _hex(value: str) -> str:

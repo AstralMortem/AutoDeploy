@@ -32,6 +32,10 @@ no destructive cleanup without a dependency check.
 | 12 Observability stack in this repository | `phase/12-observability-in-repo` | done (upgrade of a server with existing data not yet tried) |
 | 13 Projects from an `autodeploy.yaml` | `phase/13-blueprint` | done (not yet tried against real GitHub) |
 | 14 Apply a changed `autodeploy.yaml` | `phase/14-apply-blueprint` | done (not yet tried against real GitHub) |
+| 15 Monitoring page with own dashboard editor | `phase/15-dashboards` | done (tried against real Prometheus and Loki with generated data, not on a server) |
+| 16 Errors in the panel, over GlitchTip's API | none | planned |
+| 17 Alert rules in the panel; Grafana becomes optional | none | planned |
+| 18 Dashboards and alerts in `autodeploy.yaml` | none | planned |
 
 ## What changed from the original plan, and why
 

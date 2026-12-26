@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Scrolls with new lines until the reader scrolls up. */
-const props = defineProps<{ lines: { text: string, prefix?: string }[], empty?: string }>()
+const props = withDefaults(defineProps<{ lines: { text: string, prefix?: string }[], empty?: string, height?: number }>(), { empty: undefined, height: 448 })
 
 const box = useTemplateRef('box')
 const following = ref(true)
@@ -51,7 +51,8 @@ function download() {
       role="log"
       tabindex="0"
       aria-label="Log output"
-      class="h-112 overflow-auto rounded-md border border-default bg-muted p-3 font-mono text-xs leading-5"
+      :style="{ height: `${height}px` }"
+      class="overflow-auto rounded-md border border-default bg-muted p-3 font-mono text-xs leading-5"
       @scroll="onScroll"
     >
       <p
