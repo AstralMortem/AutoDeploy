@@ -1,0 +1,87 @@
+<script setup lang="ts">
+import type { Application, Deployment } from '~/utils/types'
+
+const id = useRoute().params.id as string
+const { data: app, refresh, error } = await useApi<Application>(`/applications/${id}`)
+if (error.value) throw createError({ statusCode: 404, message: 'Application not found', fatal: true })
+usePolling(refresh, 5_000)
+
+const { pending, run } = useAction()
+const deploy = () => run(async () => {
+  const created = await api<Deployment>(`/applications/${id}/deployments`, { method: 'POST' })
+  await navigateTo(`/deployments/${created.id}`)
+})
+const control = (action: string) => run(() => api(`/applications/${id}/${action}`, { method: 'POST' }), `${action} requested`)
+
+const controls = computed(() => [
+  { label: 'Restart', icon: 'i-lucide-rotate-cw', onSelect: () => control('restart') },
+  app.value!.stopped
+    ? { label: 'Start', icon: 'i-lucide-play', onSelect: () => control('start') }
+    : { label: 'Stop', icon: 'i-lucide-square', onSelect: () => control('stop') }
+])
+
+const tabs = [
+  { label: 'Deployments', icon: 'i-lucide-rocket', slot: 'deployments' as const },
+  { label: 'Variables', icon: 'i-lucide-key-round', slot: 'variables' as const },
+  { label: 'Logs', icon: 'i-lucide-scroll-text', slot: 'logs' as const },
+  { label: 'Settings', icon: 'i-lucide-settings', slot: 'settings' as const }
+]
+</script>
+
+<template>
+  <AppPage :title="app!.name">
+    <template #leading>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        icon="i-lucide-arrow-left"
+        :label="`${app!.environment.project.name} / ${app!.environment.name}`"
+        :to="`/projects/${app!.environment.project.id}?environment=${app!.environment.id}`"
+      />
+    </template>
+    <template #trailing>
+      <StatusBadge :status="app!.runtime_status" />
+    </template>
+    <template #actions>
+      <UDropdownMenu
+        v-if="app!.runtime_status !== 'none'"
+        :items="controls"
+      >
+        <UButton
+          color="neutral"
+          variant="soft"
+          icon="i-lucide-power"
+          aria-label="Start, stop or restart"
+        />
+      </UDropdownMenu>
+      <UButton
+        icon="i-lucide-rocket"
+        label="Deploy"
+        :loading="pending"
+        @click="deploy"
+      />
+    </template>
+    <UTabs
+      :items="tabs"
+      variant="link"
+      :ui="{ content: 'pt-4' }"
+    >
+      <template #deployments>
+        <DeploymentTable :app-id="id" />
+      </template>
+      <template #variables>
+        <VariableEditor :app-id="id" />
+      </template>
+      <template #logs>
+        <ContainerLogs :app-id="id" />
+      </template>
+      <template #settings>
+        <AppSettings
+          :app="app!"
+          @saved="refresh()"
+        />
+      </template>
+    </UTabs>
+  </AppPage>
+</template>

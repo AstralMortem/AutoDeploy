@@ -5,10 +5,15 @@ from autodeploy.core.config import get_config
 from autodeploy.core.db import session_scope
 from autodeploy.core.jobs import Worker, periodic
 from autodeploy.core.logging import configure_logging
+from autodeploy.deployments import engine
 from autodeploy.identity.service import purge_expired
 from autodeploy.identity.settings import load_settings, save
+from autodeploy.infrastructure import containers
 from autodeploy.infrastructure.status import read_status
 from autodeploy.networking import traefik
+
+# Importing these modules registers their jobs.
+__all__ = ["containers", "engine"]
 
 
 @periodic(15)

@@ -6,6 +6,7 @@ import pytest
 from autodeploy.core import jobs
 from autodeploy.core.db import session_scope
 from autodeploy.core.jobs import Job, JobContext, Worker, enqueue
+from tests.helpers import drain
 
 events: list[str] = []
 
@@ -24,14 +25,6 @@ async def handlers(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
 
     monkeypatch.setattr(jobs, "_handlers", {"slow": slow, "broken": broken})
     yield
-
-
-async def drain(worker: Worker) -> None:
-    while True:
-        await worker.tick()
-        if not worker.running:
-            return
-        await asyncio.gather(*(task for _, task in worker.running.values()), return_exceptions=True)
 
 
 async def test_same_key_never_overlaps() -> None:

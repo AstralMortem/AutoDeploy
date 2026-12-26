@@ -1,0 +1,163 @@
+"""Deployments against the local Docker engine."""
+
+import asyncio
+from collections.abc import AsyncIterator
+from uuid import UUID
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from autodeploy.core.db import session_scope
+from autodeploy.core.jobs import Worker
+from autodeploy.deployments.models import Deployment
+from autodeploy.infrastructure.containers import APP_LABEL, report_runtime
+from autodeploy.infrastructure.docker import DockerEngine, get_docker
+from autodeploy.projects.models import Application, Environment
+from tests.helpers import deploy, drain, log_text, make_app
+
+pytestmark = pytest.mark.docker
+
+
+@pytest.fixture(autouse=True)
+async def docker() -> AsyncIterator[DockerEngine]:
+    """Remove only what this test created."""
+    engine = get_docker()
+    before = {c["Id"] for c in await engine.containers(APP_LABEL)}, await engine.networks()
+    yield engine
+    async with session_scope() as session:
+        apps = [str(i) for i in await session.scalars(select(Application.id))]
+        networks = {e.network for e in await session.scalars(select(Environment))}
+    for app in apps:
+        for container in await engine.containers(f"{APP_LABEL}={app}"):
+            if container["Id"] not in before[0]:
+                await engine.remove(container["Id"])
+    for network in networks - before[1]:
+        await engine.remove_network(network)
+
+
+async def names(engine: DockerEngine, app_id: str) -> list[str]:
+    return [c["Names"][0].lstrip("/") for c in await engine.containers(f"{APP_LABEL}={app_id}")]
+
+
+async def test_deploy_replace_rollback_delete(client: httpx.AsyncClient, docker: DockerEngine) -> None:
+    app = await make_app(client, health_path="/", memory_mb=64)
+    secret = [{"name": "API_TOKEN", "value": "super-secret-value"}]
+    await client.put(f"/api/v1/applications/{app['id']}/variables", json=secret)
+
+    first = await deploy(client, app["id"])
+    assert first["status"] == "active", first
+    assert "@sha256:" in first["image"]
+    info = await docker.inspect((await names(docker, app["id"]))[0])
+    assert info is not None
+    assert {"PORT=80", "API_TOKEN=super-secret-value"} <= set(info["Config"]["Env"])
+    assert info["HostConfig"]["Memory"] == 64 * 1024**2
+    assert info["HostConfig"]["Privileged"] is False
+
+    second = await deploy(client, app["id"])
+    assert second["status"] == "active"
+    assert len(await names(docker, app["id"])) == 1
+    assert (await client.get(f"/api/v1/deployments/{first['id']}")).json()["status"] == "superseded"
+
+    await client.put(f"/api/v1/applications/{app['id']}/variables", json=[])
+    response = await client.post(f"/api/v1/deployments/{first['id']}/rollback")
+    assert response.status_code == 202
+    await drain()
+    assert (await client.get(f"/api/v1/deployments/{second['id']}")).json()["status"] == "rolled_back"
+    info = await docker.inspect((await names(docker, app["id"]))[0])
+    assert info is not None
+    assert "API_TOKEN=super-secret-value" in info["Config"]["Env"]  # from the snapshot
+
+    await client.post(f"/api/v1/applications/{app['id']}/stop")
+    await drain()
+    assert (await client.get(f"/api/v1/applications/{app['id']}")).json()["runtime_status"] == "stopped"
+
+    await client.delete(f"/api/v1/applications/{app['id']}")
+    await drain()
+    assert await names(docker, app["id"]) == []
+    assert (await client.delete(f"/api/v1/environments/{app['environment']['id']}")).status_code == 204
+    network = "ad-env-" + app["environment"]["id"].replace("-", "")[-12:]
+    assert network in await docker.networks()
+    await drain()
+    assert network not in await docker.networks()
+
+
+async def test_failed_rolling_deploy_keeps_the_old_container(
+    client: httpx.AsyncClient, docker: DockerEngine
+) -> None:
+    app = await make_app(client)
+    good = await deploy(client, app["id"])
+    before = await names(docker, app["id"])
+    await client.put(
+        f"/api/v1/applications/{app['id']}/variables", json=[{"name": "PASSWORD", "value": "hunter2hunter2"}]
+    )
+    await client.patch(
+        f"/api/v1/applications/{app['id']}", json={"start_command": "echo pw=$PASSWORD && exit 3"}
+    )
+    bad = await deploy(client, app["id"])
+    assert (bad["status"], bad["error"]) == ("failed", "The container exited with code 3")
+    assert await names(docker, app["id"]) == before
+    assert (await client.get(f"/api/v1/deployments/{good['id']}")).json()["status"] == "active"
+    text = await log_text(client, bad["id"])
+    assert "pw=***" in text
+    assert "hunter2" not in text
+
+
+async def test_failed_recreate_starts_the_old_container_again(
+    client: httpx.AsyncClient, docker: DockerEngine
+) -> None:
+    app = await make_app(client, strategy="recreate")
+    await deploy(client, app["id"])
+    before = await names(docker, app["id"])
+    await client.patch(
+        f"/api/v1/applications/{app['id']}", json={"health_path": "/nope", "health_timeout": 5}
+    )
+    bad = await deploy(client, app["id"])
+    assert "/nope answered 404" in bad["error"]
+    assert await names(docker, app["id"]) == before
+    info = await docker.inspect(before[0])
+    assert info is not None and info["State"]["Running"]
+
+
+async def test_cancel_removes_the_new_container(client: httpx.AsyncClient, docker: DockerEngine) -> None:
+    app = await make_app(client, health_path="/never", health_timeout=600)
+    deployment = (await client.post(f"/api/v1/applications/{app['id']}/deployments")).json()
+    worker = Worker()
+    await worker.tick()
+    async with asyncio.timeout(30):
+        while (await client.get(f"/api/v1/deployments/{deployment['id']}")).json()[
+            "status"
+        ] != "health_check":
+            await asyncio.sleep(0.1)
+    assert (await client.post(f"/api/v1/deployments/{deployment['id']}/cancel")).status_code == 202
+    await drain(worker)
+    assert (await client.get(f"/api/v1/deployments/{deployment['id']}")).json()["status"] == "cancelled"
+    assert await names(docker, app["id"]) == []
+
+
+async def test_newer_deployment_cancels_waiting_ones(client: httpx.AsyncClient) -> None:
+    app = await make_app(client)
+    url = f"/api/v1/applications/{app['id']}/deployments"
+    first = (await client.post(url)).json()
+    await client.post(url)
+    assert (await client.get(f"/api/v1/deployments/{first['id']}")).json()["status"] == "cancelled"
+    await drain()
+    listed = (await client.get("/api/v1/deployments", params={"application_id": app["id"]})).json()
+    assert [d["status"] for d in listed] == ["active", "cancelled"]
+
+
+async def test_interrupted_deployment_starts_over(client: httpx.AsyncClient, docker: DockerEngine) -> None:
+    app = await make_app(client)
+    deployment = (await client.post(f"/api/v1/applications/{app['id']}/deployments")).json()
+    async with session_scope() as session:  # as if the worker died while deploying
+        row = await session.get_one(Deployment, UUID(deployment["id"]))
+        row.status = "deploying"
+    await drain()
+    assert (await client.get(f"/api/v1/deployments/{deployment['id']}")).json()["status"] == "active"
+    await report_runtime()
+    assert (await client.get(f"/api/v1/applications/{app['id']}")).json()["runtime_status"] == "running"
+
+
+async def test_worker_app_without_port(client: httpx.AsyncClient) -> None:
+    app = await make_app(client, name="worker", port=None, start_command="echo ready; sleep 600")
+    assert (await deploy(client, app["id"]))["status"] == "active"

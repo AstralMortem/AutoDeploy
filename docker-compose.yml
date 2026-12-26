@@ -93,8 +93,13 @@ services:
     stop_grace_period: 20s
     depends_on:
       migrate: { condition: service_completed_successfully }
+    environment:
+      <<: *app-env
+      WORKER_CONTAINER: ad-worker
     volumes:
       - traefik-dynamic:/etc/traefik/dynamic
+      # The only component with the Docker socket (docs/adr.md, decision 4).
+      - /var/run/docker.sock:/var/run/docker.sock
     mem_limit: 512m
     networks: [control, edge]
 
