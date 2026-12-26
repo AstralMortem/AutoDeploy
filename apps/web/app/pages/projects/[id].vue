@@ -9,7 +9,7 @@ usePolling(refresh, 5_000)
 
 const selected = ref((route.query.environment as string) || project.value!.environments[0]?.id)
 const environment = computed(() => project.value!.environments.find(item => item.id === selected.value))
-const tabs = computed(() => project.value!.environments.map(item => ({ label: item.name, value: item.id, icon: 'i-lucide-layers' })))
+const tabs = computed(() => project.value!.environments.map(item => ({ label: item.name, value: item.id, icon: item.preview_number ? 'i-lucide-git-pull-request' : 'i-lucide-layers' })))
 
 const adding = ref(false)
 const name = ref('')
@@ -24,6 +24,12 @@ async function addEnvironment() {
     name.value = ''
   })
 }
+
+const setPreviews = (enabled: boolean) => run(async () => {
+  await api(`/environments/${selected.value}`, { method: 'PATCH', body: { previews_enabled: enabled } })
+  await refresh()
+})
+const isExpired = computed(() => !!environment.value?.expires_at && new Date(environment.value.expires_at).getTime() <= Date.now())
 
 async function removeEnvironment() {
   await api(`/environments/${selected.value}`, { method: 'DELETE' })
@@ -90,10 +96,26 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
       <ConfirmButton
         v-if="environment"
         title="Delete environment"
-        description="Only possible once its applications are deleted."
+        :description="environment.preview_number ? 'Its applications and databases are deleted too.' : 'Only possible once its applications are deleted.'"
         :action="removeEnvironment"
       />
     </div>
+    <UAlert
+      v-if="environment?.preview_number"
+      :color="isExpired ? 'warning' : 'info'"
+      variant="subtle"
+      icon="i-lucide-git-pull-request"
+      :title="`Preview of pull request #${environment.preview_number} in ${environment.preview_repository}`"
+      :description="isExpired ? 'Being deleted.' : `Deleted when the pull request closes, or ${formatAgo(environment.expires_at!)} without new commits. Its databases started empty.`"
+      :actions="[{ label: 'Open on GitHub', to: `https://github.com/${environment.preview_repository}/pull/${environment.preview_number}`, target: '_blank' }]"
+    />
+    <USwitch
+      v-else-if="environment"
+      :model-value="environment.previews_enabled"
+      label="Create previews for pull requests"
+      description="Each pull request gets a copy of this environment, including its variables, with its own empty databases. Forks get none."
+      @update:model-value="setPreviews"
+    />
 
     <template v-if="environment">
       <div class="flex items-center justify-between">

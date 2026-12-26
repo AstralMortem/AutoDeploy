@@ -25,7 +25,7 @@ from autodeploy.infrastructure.containers import APP_LABEL, attach_platform, con
 from autodeploy.infrastructure.docker import DockerEngine, get_docker
 from autodeploy.networking.jobs import sync_routes
 from autodeploy.projects.schemas import AppConfig
-from autodeploy.resources.service import linked_variables
+from autodeploy.resources.service import linked_variables, wait_for_resources
 
 log = structlog.get_logger("autodeploy.deployments")
 
@@ -66,6 +66,7 @@ async def run_deployment(ctx: JobContext) -> None:
     async with DeploymentLogger(deployment_id, secrets) as output:
         run = DeploymentRun(deployment, snapshot, output, get_docker())
         try:
+            await wait_for_resources(deployment.application_id)
             async with session_scope() as session:
                 run.use_resources(await linked_variables(session, deployment.application_id))
             await run.execute()

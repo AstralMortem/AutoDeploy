@@ -14,7 +14,7 @@ would give a shell.
 | Malicious Dockerfile | BuildKit container with limits and timeout, no platform network |
 | Malicious app container | no socket, no privileges, `no-new-privileges`, memory, CPU and PID limits, own network |
 | App reads another app's data | own Postgres role and database, Redis ACL + key prefix, RabbitMQ vhost |
-| Secrets leak via PR | no previews for forks |
+| Secrets leak via PR | no previews for forks; a preview gets its template environment's variables, so use a staging environment as template |
 | Secrets in image layers | runtime injection; build secrets use BuildKit secret mounts |
 | Secrets in logs | masked in build and deployment logs, never returned by the API |
 

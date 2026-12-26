@@ -34,13 +34,14 @@ class Deployment(Entity):
 
     application_id: Mapped[UUID] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(String(16), default="queued")
-    trigger: Mapped[str] = mapped_column(String(16))  # manual | push | rollback | credentials
+    trigger: Mapped[str] = mapped_column(String(16))  # manual | push | pull_request | rollback | credentials
     created_by: Mapped[str] = mapped_column(String(320))
     image: Mapped[str | None] = mapped_column(String(300))
     ref: Mapped[str | None] = mapped_column(String(250))  # branch, tag or commit that was asked for
     commit_sha: Mapped[str | None] = mapped_column(String(64))
     commit_message: Mapped[str | None] = mapped_column(Text)
     github_id: Mapped[int | None] = mapped_column(BigInteger)
+    github_check_id: Mapped[int | None] = mapped_column(BigInteger)
     # Application settings and (encrypted) user variables as they were when the deployment was created.
     config: Mapped[dict[str, Any]]
     variables: Mapped[str] = mapped_column(Text)
