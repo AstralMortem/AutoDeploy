@@ -1,3 +1,4 @@
+import base64
 import time
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -8,7 +9,7 @@ from urllib.parse import quote
 import httpx
 import jwt
 
-from autodeploy.github.core.application.exceptions import GitHubFailed, NotConnected
+from autodeploy.github.core.application.exceptions import GitHubFailed, GitHubNotFound, NotConnected
 from autodeploy.github.core.application.ports import (
     AppRegistration,
     CheckReport,
@@ -47,7 +48,8 @@ class GitHubClient(IGitHubClient):
                 message = response.json().get("message", "")
             except ValueError:
                 message = ""
-            raise GitHubFailed(f"GitHub answered {response.status_code}: {message}")
+            failure = GitHubNotFound if response.status_code == 404 else GitHubFailed
+            raise failure(f"GitHub answered {response.status_code}: {message}")
         return response.json() if response.content else None
 
     async def _app_token(self) -> str:
@@ -127,6 +129,15 @@ class GitHubClient(IGitHubClient):
             )
             for item in await self._repository_call(repository, "GET", "/commits", params=params)
         ]
+
+    async def read_file(self, repository: GitHubRepository, path: str, branch: str) -> bytes | None:
+        try:
+            data = await self._repository_call(repository, "GET", f"/contents/{path}", params={"ref": branch})
+        except GitHubNotFound:
+            return None
+        # A list is a directory; symlinks to elsewhere and files over 1 MB come without content.
+        content = data.get("content") if isinstance(data, dict) else None
+        return base64.b64decode(content) if content else None
 
     async def _repository_call(
         self, repository: GitHubRepository, method: str, path: str, **options: Any

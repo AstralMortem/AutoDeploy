@@ -20,7 +20,8 @@ from autodeploy.shared.core.application.ports.cipher import ICipher
 
 async def submit(uow: IDeploymentsUnitOfWork, resource: Resource, job: str) -> None:
     payload = {"resource_id": str(resource.id)}
-    await uow.jobs.enqueue(job, payload, key=f"resource:{resource.id}", max_attempts=4)
+    # Before deployments: those occupy a worker slot while they wait for it.
+    await uow.jobs.enqueue(job, payload, key=f"resource:{resource.id}", priority=20, max_attempts=4)
 
 
 async def create_resource(

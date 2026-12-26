@@ -11,4 +11,6 @@ ERROR_STATUS: dict[StrEnum, int] = {
     GitHubErrorCode.INSTALLATION_UNAVAILABLE: 400,
     GitHubErrorCode.PREVIEW_CLOSING: 409,
     GitHubErrorCode.GITHUB_FAILED: 502,
+    GitHubErrorCode.BLUEPRINT_NOT_FOUND: 404,
+    GitHubErrorCode.INVALID_BLUEPRINT: 400,
 }

@@ -4,6 +4,7 @@ from autodeploy.shared.core.application.exceptions import (
     ApplicationError,
     Conflict,
     Forbidden,
+    NotFound,
     Unauthorized,
     UpstreamFailed,
 )
@@ -18,6 +19,8 @@ class GitHubErrorCode(StrEnum):
     INSTALLATION_UNAVAILABLE = auto()
     PREVIEW_CLOSING = auto()
     GITHUB_FAILED = auto()
+    BLUEPRINT_NOT_FOUND = auto()
+    INVALID_BLUEPRINT = auto()
 
 
 class NotConnected(Conflict):
@@ -50,3 +53,15 @@ class PreviewClosing(Conflict):
 
 class GitHubFailed(UpstreamFailed):
     code: StrEnum = GitHubErrorCode.GITHUB_FAILED
+
+
+class GitHubNotFound(GitHubFailed):
+    """GitHub answered 404. It also does that for what the App may not see."""
+
+
+class BlueprintNotFound(NotFound):
+    code: StrEnum = GitHubErrorCode.BLUEPRINT_NOT_FOUND
+
+
+class InvalidBlueprint(ApplicationError):
+    code: StrEnum = GitHubErrorCode.INVALID_BLUEPRINT

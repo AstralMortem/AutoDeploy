@@ -166,7 +166,7 @@ class ListRepositoriesQueryHandler(QueryHandler[ListRepositoriesQuery, list[Repo
         ]
 
 
-class _InstallationQueries:
+class InstallationQueries:
     def __init__(self, uow: IGitHubUnitOfWork, github: IGitHubClient) -> None:
         self._uow = uow
         self._github = github
@@ -181,12 +181,12 @@ class _InstallationQueries:
         return GitHubRepository(installation_id=id.value, name=name)
 
 
-class ListBranchesQueryHandler(_InstallationQueries, QueryHandler[ListBranchesQuery, list[str]]):
+class ListBranchesQueryHandler(InstallationQueries, QueryHandler[ListBranchesQuery, list[str]]):
     async def handle(self, query: ListBranchesQuery) -> list[str]:
         return await self._github.branches(await self._repository(query.installation_id, query.repository))
 
 
-class ListCommitsQueryHandler(_InstallationQueries, QueryHandler[ListCommitsQuery, list[CommitDTO]]):
+class ListCommitsQueryHandler(InstallationQueries, QueryHandler[ListCommitsQuery, list[CommitDTO]]):
     async def handle(self, query: ListCommitsQuery) -> list[CommitDTO]:
         repository = await self._repository(query.installation_id, query.repository)
         return await self._github.commits(repository, query.branch)

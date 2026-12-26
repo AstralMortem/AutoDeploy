@@ -6,6 +6,7 @@ AutoDeploy builds it, runs it in Docker, gives it a domain with HTTPS and deploy
 **What you get**
 
 - Deployments from GitHub, any public Git URL or a ready-made image, with live logs and one-click rollback
+- One file in your repository, [`autodeploy.yaml`](docs/autodeploy-yaml.md), that sets up a whole project
 - PostgreSQL, Redis and RabbitMQ in one click; the connection URL is handed to your application
 - Domains with automatic HTTPS, and optional Cloudflare DNS
 - A temporary copy of your environment for every pull request
@@ -67,7 +68,8 @@ To install less (no databases) or more (metrics and traces), see [the install op
 The example is a FastAPI application with a database and a Celery worker. Its repository needs a `Dockerfile`.
 
 1. **Connect GitHub.** Open **GitHub**, create the GitHub App, and install it on the repositories you want to deploy.
-2. **Create a project.** On **Overview**, press **New project**. It starts with an environment named `production`.
+2. **Create a project.** On **Overview**, press **New project** and choose **Empty**. It starts with an environment
+   named `production`.
 3. **Add a database.** In the project, press **Add service** and choose PostgreSQL. Do the same for Redis.
 4. **Add the application.** Press **New application**, then choose the repository and branch. Set the **port** your
    application listens on (it must listen on `0.0.0.0`) and, if it has one, a **health check path** such as `/health`.
@@ -79,6 +81,9 @@ The example is a FastAPI application with a database and a Celery worker. Its re
    for example `celery -A app.worker worker`. Attach the same services.
 
 From now on, every push to that branch deploys. If a new version fails its health check, the old one keeps running.
+
+**To skip steps 2 to 8**, describe all of this in an [`autodeploy.yaml`](docs/autodeploy-yaml.md) in the repository. Then
+press **New project**, pick the repository, enter the secrets and press **Create and deploy**.
 
 Celery needs one extra setting with the shared Redis: see [Celery with the shared Redis](docs/operations.md#celery-with-the-shared-redis).
 
@@ -154,6 +159,7 @@ environment has its own network, so projects cannot reach each other.
 
 | Read | To learn |
 |---|---|
+| [autodeploy.yaml](docs/autodeploy-yaml.md) | describing a project in its repository |
 | [Operations](docs/operations.md) | install options, backups, upgrades, troubleshooting |
 | [Security](docs/security.md) | what is protected, and the known limits |
 | [Observability](docs/observability.md) | metrics, traces and log history |

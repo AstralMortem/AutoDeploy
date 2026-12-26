@@ -12,7 +12,7 @@ from autodeploy.projects.core.application.exceptions import (
     NameTaken,
 )
 from autodeploy.projects.core.application.ports import IApplicationsUnitOfWork, IProjectsUnitOfWork
-from autodeploy.projects.core.domain.entities import Application, Environment, Project
+from autodeploy.projects.core.domain.entities import PRODUCTION, Application, Environment, Project
 from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID
 from autodeploy.projects.core.domain.repository import IEnvironmentRepository, IVariableRepository
 from autodeploy.projects.core.domain.value_objects import AppConfig
@@ -32,6 +32,16 @@ async def get_environment(environments: IEnvironmentRepository, id: EnvironmentI
     if environment is None:
         raise EnvironmentNotFound("Environment not found")
     return environment
+
+
+async def create_project(
+    uow: IProjectsUnitOfWork, name: str, description: str
+) -> tuple[Project, Environment]:
+    if await uow.projects.is_name_taken(name):
+        raise NameTaken(f"A project named {name} already exists")
+    project = Project.create(name=name, description=description)
+    await uow.projects.add(project)
+    return project, await create_environment(uow, project, PRODUCTION)
 
 
 async def create_environment(uow: IProjectsUnitOfWork, project: Project, name: str) -> Environment:

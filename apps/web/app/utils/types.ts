@@ -158,6 +158,13 @@ export interface GitHubRepository {
   default_branch: string
 }
 
+/** What the autodeploy.yaml of a repository describes. */
+export interface Blueprint {
+  services: Record<string, ResourceKind>
+  applications: { name: string, image: string | null, port: number | null, services: string[], domains: string[] }[]
+  secrets: string[]
+}
+
 export interface GitHubCommit {
   sha: string
   message: string

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 
 from autodeploy.github.core.application.commands import (
     DisconnectCommand,
@@ -9,16 +9,25 @@ from autodeploy.github.core.application.commands import (
     SyncInstallationsCommand,
 )
 from autodeploy.github.core.application.exceptions import InvalidWebhook
+from autodeploy.github.core.application.handlers.blueprints import ReadBlueprintQueryHandler
 from autodeploy.github.core.application.queries import (
     GetGitHubStatusQuery,
     ListBranchesQuery,
     ListCommitsQuery,
     ListRepositoriesQuery,
+    ReadBlueprintQuery,
 )
 from autodeploy.github.core.domain.entities import InstallationID
 from autodeploy.github.presentation import providers
+from autodeploy.github.presentation.blueprint import (
+    Blueprint,
+    BlueprintOut,
+    CreatedProject,
+    ProjectFromBlueprint,
+    RepositoryRef,
+)
 from autodeploy.github.presentation.schemas import CodeIn, CommitOut, GitHubStatus, Manifest, RepositoryOut
-from autodeploy.identity.presentation.security import current_user, require_admin
+from autodeploy.identity.presentation.security import CurrentUser, current_user, require_admin
 from autodeploy.shared.presentation.http.schemas import Repository
 
 router = APIRouter(prefix="/github", tags=["github"])
@@ -71,6 +80,29 @@ async def commits(
 ) -> list[CommitOut]:
     query = ListCommitsQuery(InstallationID(installation_id), repository, branch)
     return [CommitOut.from_dto(item) for item in await handler.handle(query)]
+
+
+async def _read(handler: ReadBlueprintQueryHandler, ref: RepositoryRef) -> Blueprint:
+    query = ReadBlueprintQuery(InstallationID(ref.installation_id), ref.repository, ref.branch)
+    return Blueprint.parse(await handler.handle(query), ref)
+
+
+@router.get("/blueprint", dependencies=_user)
+async def blueprint(ref: Annotated[RepositoryRef, Query()], handler: providers.ReadBlueprint) -> BlueprintOut:
+    """What the autodeploy.yaml of a repository describes."""
+    return BlueprintOut.from_blueprint(await _read(handler, ref))
+
+
+@router.post("/projects", status_code=201)
+async def create_project(
+    body: ProjectFromBlueprint,
+    user: CurrentUser,
+    reader: providers.ReadBlueprint,
+    handler: providers.CreateFromBlueprint,
+) -> CreatedProject:
+    """Create and deploy everything the autodeploy.yaml of a repository describes."""
+    command = body.to_dto(await _read(reader, body), user.email)
+    return CreatedProject(id=(await handler.handle(command)).value)
 
 
 @router.post("/webhook", status_code=202)
