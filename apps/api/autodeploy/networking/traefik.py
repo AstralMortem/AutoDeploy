@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from autodeploy.core.config import get_config
+from autodeploy.networking.verify import PATH
 
 
 def _directory() -> Path:
@@ -23,6 +24,16 @@ def write_file(name: str, content: dict[str, Any]) -> None:
     temporary = path.with_suffix(".tmp")
     temporary.write_text(body)
     temporary.replace(path)
+
+
+def remove_file(name: str) -> None:
+    (_directory() / f"{name}.yml").unlink(missing_ok=True)
+
+
+def keep_only(names: set[str]) -> None:
+    for path in _directory().glob("*.yml"):
+        if path.stem not in names:
+            path.unlink()
 
 
 def http_routes(name: str, hosts: list[tuple[str, bool]], url: str) -> dict[str, Any]:
@@ -43,10 +54,16 @@ def http_routes(name: str, hosts: list[tuple[str, bool]], url: str) -> dict[str,
     return {"http": {"routers": routers, "services": {name: {"loadBalancer": {"servers": [{"url": url}]}}}}}
 
 
-def write_platform(domain: str | None) -> None:
-    """The panel itself. Without a domain it answers on any host that no application claims."""
-    config = http_routes("platform", [(domain, True)] if domain else [], "http://api:8000")
-    if not domain:
+def write_platform(domain: str | None, verified: bool) -> None:
+    """The panel. Until its domain is verified it answers, over HTTP, on any host no application claims."""
+    config = http_routes("platform", [(domain, True)] if domain and verified else [], "http://api:8000")
+    config["http"]["routers"]["verify"] = {
+        "rule": f"Path(`{PATH}`)",
+        "priority": 100_000,
+        "service": "platform",
+        "entryPoints": ["web"],
+    }
+    if not (domain and verified):
         config["http"]["routers"]["platform"] = {
             "rule": "PathPrefix(`/`)",
             "priority": 1,

@@ -20,6 +20,7 @@ services:
     logging: *logging
     command:
       - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.providersthrottleduration=500ms
       - --entrypoints.web.address=:80
       - --entrypoints.websecure.address=:443
       - --certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json

@@ -1,0 +1,116 @@
+<script setup lang="ts">
+import type { Application, Domain, PlatformSettings } from '~/utils/types'
+
+const props = defineProps<{ app: Application }>()
+const url = `/applications/${props.app.id}/domains`
+const { data: domains, refresh } = await useApi<Domain[]>(url)
+const { data: settings } = await useApi<PlatformSettings>('/settings')
+usePolling(refresh, 5_000)
+
+const state = reactive({ hostname: '', https: true })
+const { pending, run } = useAction()
+
+async function add(hostname: string | null) {
+  if (await run(() => api(url, { method: 'POST', body: { hostname, https: state.https } }), 'Domain added')) {
+    state.hostname = ''
+    await refresh()
+  }
+}
+async function remove(domain: Domain) {
+  await api(`/domains/${domain.id}`, { method: 'DELETE' })
+  await refresh()
+}
+const address = (domain: Domain) => `${domain.https && domain.verified ? 'https' : 'http'}://${domain.hostname}`
+</script>
+
+<template>
+  <UEmpty
+    v-if="!app.port"
+    icon="i-lucide-globe"
+    title="Nothing to route"
+    description="This application has no port. Set one in Settings to give it a domain."
+  />
+  <div
+    v-else
+    class="max-w-3xl space-y-4"
+  >
+    <UForm
+      :state="state"
+      class="flex flex-wrap items-center gap-2"
+      @submit="add(state.hostname)"
+    >
+      <UInput
+        v-model="state.hostname"
+        placeholder="shop.example.com"
+        aria-label="Hostname"
+        required
+        class="min-w-64 flex-1"
+      />
+      <USwitch
+        v-model="state.https"
+        label="HTTPS"
+      />
+      <UButton
+        type="submit"
+        label="Add domain"
+        :loading="pending"
+      />
+      <UButton
+        v-if="settings?.apps_domain"
+        color="neutral"
+        variant="soft"
+        icon="i-lucide-sparkles"
+        label="Generate"
+        @click="add(null)"
+      />
+    </UForm>
+
+    <UCard
+      v-for="domain in domains"
+      :key="domain.id"
+    >
+      <div class="flex items-center gap-3">
+        <ULink
+          :to="address(domain)"
+          target="_blank"
+          class="font-medium text-highlighted"
+        >
+          {{ domain.hostname }}
+        </ULink>
+        <UBadge
+          :color="domain.verified ? 'success' : 'warning'"
+          variant="subtle"
+          :label="domain.verified ? (domain.https ? 'HTTPS' : 'HTTP') : 'Waiting for DNS'"
+        />
+        <ConfirmButton
+          class="ms-auto"
+          title="Remove domain"
+          :description="`${domain.hostname} stops leading to this application.`"
+          confirm-label="Remove"
+          :action="() => remove(domain)"
+        />
+      </div>
+      <div
+        v-if="!domain.verified"
+        class="mt-3 space-y-1 text-sm text-muted"
+      >
+        <p v-if="domain.message">
+          {{ domain.message }}
+        </p>
+        <p>
+          Create this DNS record. It is checked every minute; the certificate follows automatically.
+        </p>
+        <p class="font-mono text-xs text-default">
+          {{ domain.hostname }}. A {{ settings?.server_ip ?? '<this server\'s public IP>' }}
+        </p>
+      </div>
+    </UCard>
+    <p
+      v-if="!domains?.length"
+      class="text-sm text-muted"
+    >
+      Without a domain, only applications in the same environment can reach this one, at
+      <code>{{ app.name }}:{{ app.port }}</code>.
+    </p>
+  </div>
+</template>

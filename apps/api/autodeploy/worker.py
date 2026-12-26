@@ -8,27 +8,20 @@ from autodeploy.core.logging import configure_logging
 from autodeploy.deployments import engine
 from autodeploy.github import jobs as github_jobs
 from autodeploy.identity.service import purge_expired
-from autodeploy.identity.settings import load_settings, save
+from autodeploy.identity.settings import save
 from autodeploy.infrastructure import containers
 from autodeploy.infrastructure.status import read_status
-from autodeploy.networking import traefik
+from autodeploy.networking import jobs as networking_jobs
 from autodeploy.resources import jobs as resource_jobs
 
 # Importing these modules registers their jobs.
-__all__ = ["containers", "engine", "github_jobs", "resource_jobs"]
+__all__ = ["containers", "engine", "github_jobs", "networking_jobs", "resource_jobs"]
 
 
 @periodic(15)
 async def report_status() -> None:
     async with session_scope() as session:
         await save(session, "server_status", read_status())
-
-
-@periodic(5)
-async def sync_platform_route() -> None:
-    async with session_scope() as session:
-        settings = await load_settings(session)
-    traefik.write_platform(settings.platform_domain)
 
 
 @periodic(3600)

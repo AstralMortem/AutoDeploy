@@ -13,9 +13,9 @@ function save() {
 
 const fields = [
   { name: 'platform_name', label: 'Platform name' },
-  { name: 'platform_domain', label: 'Panel domain', placeholder: 'panel.example.com', help: 'Point its DNS record here first: the panel then answers only on this domain, over HTTPS.' },
+  { name: 'platform_domain', label: 'Panel domain', placeholder: 'panel.example.com', help: 'Once its DNS record leads here, the panel answers only on this domain, over HTTPS.' },
   { name: 'apps_domain', label: 'Applications domain', placeholder: 'apps.example.com', help: 'Needs a wildcard DNS record. Applications get their own subdomain.' },
-  { name: 'server_ip', label: 'Server public IP', placeholder: '203.0.113.10', help: 'Used to check DNS records.' }
+  { name: 'server_ip', label: 'Server public IP', placeholder: '203.0.113.10', help: 'Used to check and create DNS records.' }
 ] as const
 </script>
 

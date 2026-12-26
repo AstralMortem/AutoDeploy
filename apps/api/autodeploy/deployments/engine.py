@@ -23,12 +23,14 @@ from autodeploy.deployments.service import report
 from autodeploy.github.client import installation_token
 from autodeploy.infrastructure.containers import APP_LABEL, attach_platform, container_spec, image_repository
 from autodeploy.infrastructure.docker import DockerEngine, get_docker
+from autodeploy.networking.jobs import sync_routes
 from autodeploy.projects.schemas import AppConfig
 from autodeploy.resources.service import linked_variables
 
 log = structlog.get_logger("autodeploy.deployments")
 
 MAX_ATTEMPTS = 3
+DRAIN_SECONDS = 3  # Traefik reloads and open requests finish before the old container stops
 KEEP_IMAGES = 5
 STABLE_SECONDS = 10  # how long a container without a port must stay up to count as healthy
 
@@ -45,6 +47,7 @@ async def run_deployment(ctx: JobContext) -> None:
         if deployment is None:
             return
         if deployment.status == "active":  # interrupted after going live: only the cleanup is left
+            await sync_routes(deployment.application_id)
             await remove_previous(get_docker(), deployment)
             await prune_images(get_docker(), deployment.application_id)
             return
@@ -258,6 +261,8 @@ class DeploymentRun:
             row.move_to("active")
             row.application.runtime_status = "running"
             await report(session, row)
+        if await sync_routes(self.application.id):
+            await asyncio.sleep(DRAIN_SECONDS)
         await remove_previous(self.docker, self.deployment)
         await prune_images(self.docker, self.deployment.application_id)
 
