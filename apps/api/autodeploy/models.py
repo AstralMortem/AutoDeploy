@@ -1,33 +1,23 @@
-"""Imports every model so SQLAlchemy and Alembic see the full schema."""
+"""Imports every ORM model, so that SQLAlchemy and Alembic see the full schema."""
 
-from autodeploy.core.db import Base
-from autodeploy.core.jobs import Job
-from autodeploy.deployments.models import Deployment, DeploymentLog
-from autodeploy.github.models import GitHubEvent, GitHubInstallation
-from autodeploy.identity.models import FailedLogin, Session, Setting, User
-from autodeploy.networking.models import Domain
-from autodeploy.operations.models import AuditEntry, Event
-from autodeploy.projects.models import Application, Environment, Project, Variable
-from autodeploy.resources.models import Resource, ResourceLink
+from autodeploy.deployments.infrastructure import orm as deployments
+from autodeploy.github.infrastructure import orm as github
+from autodeploy.identity.infrastructure import orm as identity
+from autodeploy.networking.infrastructure import orm as networking
+from autodeploy.operations.infrastructure import orm as operations
+from autodeploy.projects.infrastructure import orm as projects
+from autodeploy.resources.infrastructure import orm as resources
+from autodeploy.shared.infrastructure import jobs
+from autodeploy.shared.infrastructure.db.orm import BaseORM
 
 __all__ = [
-    "Application",
-    "AuditEntry",
-    "Base",
-    "Deployment",
-    "DeploymentLog",
-    "Domain",
-    "Environment",
-    "Event",
-    "FailedLogin",
-    "GitHubEvent",
-    "GitHubInstallation",
-    "Job",
-    "Project",
-    "Resource",
-    "ResourceLink",
-    "Session",
-    "Setting",
-    "User",
-    "Variable",
+    "BaseORM",
+    "deployments",
+    "github",
+    "identity",
+    "jobs",
+    "networking",
+    "operations",
+    "projects",
+    "resources",
 ]

@@ -1,0 +1,13 @@
+from typing import Protocol
+
+from autodeploy.networking.core.domain.entities import Domain
+from autodeploy.networking.core.domain.ids import DomainID
+from autodeploy.projects.core.domain.ids import ApplicationID
+from autodeploy.shared.core.domain.repository import IRepository
+
+
+class IDomainRepository(IRepository[Domain, DomainID], Protocol):
+    async def list_for(self, application_id: ApplicationID) -> list[Domain]: ...
+    async def list_unverified(self) -> list[Domain]: ...
+    async def list_with_certificate(self) -> list[Domain]: ...
+    async def is_taken(self, hostname: str) -> bool: ...

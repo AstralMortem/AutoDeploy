@@ -9,12 +9,15 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from autodeploy.core.config import get_config
-from autodeploy.core.jobs import Worker
-from autodeploy.deployments import builds, engine
-from autodeploy.deployments.builds import BuildError, _inside
-from autodeploy.infrastructure.containers import APP_LABEL
-from autodeploy.infrastructure.docker import DockerEngine
+from autodeploy.deployments.core.application.exceptions import BuildFailed
+from autodeploy.deployments.core.application.handlers import run
+from autodeploy.deployments.core.domain.entities import Commit
+from autodeploy.deployments.infrastructure import builder
+from autodeploy.deployments.infrastructure.builder import _inside
+from autodeploy.runtime.core.domain.labels import APP_LABEL
+from autodeploy.runtime.infrastructure.docker import DockerEngine
+from autodeploy.shared.infrastructure.config import get_config
+from autodeploy.shared.infrastructure.jobs import Worker
 from tests.helpers import deploy, drain, log_text, make_app
 from tests.test_deployments import docker, names  # noqa: F401  # fixture
 
@@ -46,14 +49,14 @@ class Repository:
 @pytest.fixture
 def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repository:
     repository = Repository(tmp_path / "remote")
-    original = builds.clone
+    original = builder.clone
 
-    async def clone(url: str, *rest: Any) -> builds.Commit:
+    async def clone(url: str, *rest: Any) -> Commit:
         return await original(f"file://{repository.path}", *rest)
 
-    monkeypatch.setattr(builds, "GIT_PROTOCOLS", "file")
-    monkeypatch.setattr(builds, "clone", clone)
-    monkeypatch.setattr(engine, "STABLE_SECONDS", 1)
+    monkeypatch.setattr(builder, "GIT_PROTOCOLS", "file")
+    monkeypatch.setattr(builder, "clone", clone)
+    monkeypatch.setattr(run, "STABLE_SECONDS", 1)
     return repository
 
 
@@ -66,7 +69,7 @@ async def test_build_secrets_rollback_and_retention(
     repository: Repository,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(engine, "KEEP_IMAGES", 2)
+    monkeypatch.setattr(run, "KEEP_IMAGES", 2)
     # uuid4: a step cached by an earlier run prints nothing.
     dockerfile = f"""# syntax=docker/dockerfile:1
 FROM alpine:3
@@ -178,6 +181,6 @@ def test_symlinks_cannot_leave_the_repository(tmp_path: Path) -> None:
     root.mkdir()
     (root / "etc").symlink_to("/etc")
     for path in ("etc", "etc/passwd", "../other", "a/../../x"):
-        with pytest.raises(BuildError):
+        with pytest.raises(BuildFailed):
             _inside(root, path)
     assert _inside(root, "api/Dockerfile") == root / "api/Dockerfile"

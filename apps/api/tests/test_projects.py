@@ -1,10 +1,11 @@
 import httpx
 import pytest
+from sqlalchemy import select
 
-from autodeploy.core.db import session_scope
-from autodeploy.core.errors import AppError
-from autodeploy.projects.models import Variable
-from autodeploy.projects.service import parse_env
+from autodeploy.projects.core.domain.env_file import parse_env
+from autodeploy.projects.core.domain.exceptions import InvalidEnvFile
+from autodeploy.projects.infrastructure.orm import VariableORM
+from autodeploy.shared.infrastructure.db.session import session_scope
 from tests.helpers import make_app
 
 
@@ -53,7 +54,7 @@ async def test_secrets_are_encrypted_and_never_returned(client: httpx.AsyncClien
         {"name": "TOKEN", "value": None, "is_secret": True, "is_build": False},
     ]
     async with session_scope() as session:
-        rows = (await session.scalars(Variable.__table__.select().with_only_columns(Variable.value))).all()
+        rows = (await session.scalars(select(VariableORM.value))).all()
     assert not any("s3cret" in value or "fast" in value for value in rows)
 
     # None keeps the stored secret, but cannot reveal it by turning it into a plain variable.
@@ -84,5 +85,5 @@ URL=https://x.test/#anchor
         "F": "",
         "URL": "https://x.test/#anchor",
     }
-    with pytest.raises(AppError, match="Line 1"):
+    with pytest.raises(InvalidEnvFile, match="Line 1"):
         parse_env("not a variable")

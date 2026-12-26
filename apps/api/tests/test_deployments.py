@@ -6,15 +6,15 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from sqlalchemy import select
 
-from autodeploy.core.db import session_scope
-from autodeploy.core.jobs import Worker
-from autodeploy.deployments import engine
-from autodeploy.deployments.models import Deployment
-from autodeploy.infrastructure.containers import APP_LABEL, report_runtime
-from autodeploy.infrastructure.docker import DockerEngine, get_docker
-from autodeploy.projects.models import Application, Environment
+from autodeploy.deployments.core.application.handlers import run
+from autodeploy.deployments.infrastructure.orm import DeploymentORM
+from autodeploy.runtime.core.domain.labels import APP_LABEL
+from autodeploy.runtime.infrastructure.docker import DockerEngine, get_docker
+from autodeploy.runtime.presentation.jobs import report_runtime
+from autodeploy.shared.infrastructure.db.session import session_scope
+from autodeploy.shared.infrastructure.jobs import Worker
+from autodeploy.unit_of_work import SAUnitOfWork
 from tests.helpers import deploy, drain, log_text, make_app
 
 pytestmark = pytest.mark.docker
@@ -26,9 +26,9 @@ async def docker() -> AsyncIterator[DockerEngine]:
     engine = get_docker()
     before = {c["Id"] for c in await engine.containers(APP_LABEL)}, await engine.networks()
     yield engine
-    async with session_scope() as session:
-        apps = [str(i) for i in await session.scalars(select(Application.id))]
-        networks = {e.network for e in await session.scalars(select(Environment))}
+    async with SAUnitOfWork() as uow:
+        apps = [str(application.id) for application in await uow.applications.list_all()]
+        networks = {environment.network for environment in await uow.environments.list_all()}
     for app in apps:
         for container in await engine.containers(f"{APP_LABEL}={app}"):
             if container["Id"] not in before[0]:
@@ -153,7 +153,7 @@ async def test_interrupted_deployment_starts_over(client: httpx.AsyncClient, doc
     app = await make_app(client)
     deployment = (await client.post(f"/api/v1/applications/{app['id']}/deployments")).json()
     async with session_scope() as session:  # as if the worker died while deploying
-        row = await session.get_one(Deployment, UUID(deployment["id"]))
+        row = await session.get_one(DeploymentORM, UUID(deployment["id"]))
         row.status = "deploying"
     await drain()
     assert (await client.get(f"/api/v1/deployments/{deployment['id']}")).json()["status"] == "active"
@@ -162,7 +162,7 @@ async def test_interrupted_deployment_starts_over(client: httpx.AsyncClient, doc
 
 
 async def test_worker_app_without_port(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(engine, "STABLE_SECONDS", 2)
+    monkeypatch.setattr(run, "STABLE_SECONDS", 2)
     app = await make_app(
         client, name="worker", port=None, start_command="echo ready; trap 'exit 0' TERM; sleep 600 & wait"
     )
@@ -187,7 +187,7 @@ async def test_snapshot_from_an_older_version(client: httpx.AsyncClient) -> None
     app = await make_app(client)
     old = (await client.post(f"/api/v1/applications/{app['id']}/deployments")).json()
     async with session_scope() as session:
-        row = await session.get_one(Deployment, UUID(old["id"]))
+        row = await session.get_one(DeploymentORM, UUID(old["id"]))
         row.config = {"image": "nginx:alpine", "port": 80}
         row.status, row.image = "superseded", "nginx:alpine"
     assert (await client.post(f"/api/v1/deployments/{old['id']}/rollback")).status_code == 202

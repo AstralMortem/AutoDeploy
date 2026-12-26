@@ -29,6 +29,7 @@ no destructive cleanup without a dependency check.
 | 8 PR previews, monorepos, Checks API | `phase/8-advanced-github` | done (previews and checks not yet tried against real GitHub) |
 | 9 Backups, upgrade, audit, notifications, cleanup | `phase/9-operations` | done (`install.sh` and `upgrade.sh` not yet run on a clean server) |
 | 10 Advanced capabilities | none | deferred until there is real usage |
+| 11 Clean architecture, CQRS in every backend module | `phase/11-clean-architecture` | done (upgrade of a live server not yet tried) |
 
 ## What changed from the original plan, and why
 
@@ -55,7 +56,7 @@ Simplified:
 |---|---|---|
 | Celery + platform Redis + scheduler | Postgres job table, one worker process | jobs survive restarts, cancellation and per-app locking are plain SQL, two fewer processes |
 | Web container (Nuxt server) | static SPA served by the API | one fewer container and no Node at runtime |
-| Four layers in every module | `models / service / router / jobs`, adapters behind small classes | see ADR-3 |
+| Four layers in every module | adopted in phase 11 as `core / infrastructure / presentation`, with one shared unit of work | see ADR-3 |
 | `packages/*` | none | nothing is shared between two deployables |
 | Pinia, TanStack Query | Nuxt built-ins (`useState`, `useFetch`) | nothing left for them to do |
 | Remote-server abstraction | one `DockerEngine` class | the class is the seam; no second implementation yet |

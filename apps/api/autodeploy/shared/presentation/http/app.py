@@ -1,0 +1,63 @@
+from collections.abc import Mapping, Sequence
+from enum import StrEnum
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.middleware.base import RequestResponseEndpoint
+
+from autodeploy.shared.infrastructure.db.session import ping
+from autodeploy.shared.presentation.http.exceptions import register_exception_handlers
+
+UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def create_app(
+    *,
+    api_routers: Sequence[APIRouter],
+    root_routers: Sequence[APIRouter] = (),
+    error_statuses: Sequence[Mapping[StrEnum, int]] = (),
+) -> FastAPI:
+    """Build the application from module parts. Which modules exist is up to autodeploy/main.py."""
+    app = FastAPI(title="AutoDeploy", docs_url=None, redoc_url=None, openapi_url=None)
+    api = APIRouter(prefix="/api/v1")
+    for router in api_routers:
+        api.include_router(router)
+    app.include_router(api)
+    for router in root_routers:
+        app.include_router(router)
+    register_exception_handlers(app, *error_statuses)
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict[str, str]:
+        await ping()
+        return {"status": "ok"}
+
+    return app
+
+
+async def guard(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    """Middleware: refuse cross-origin writes, and set the security headers."""
+    origin = request.headers.get("origin")
+    if request.method in UNSAFE and origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return JSONResponse({"detail": "Cross-origin request refused"}, 403)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
+
+
+def spa(root: Path, path: str) -> Response:
+    """Built frontend; unknown paths get index.html so client-side routes survive a reload."""
+    if path.startswith("api/"):
+        return JSONResponse({"detail": "Not found"}, 404)
+    file = (root / path).resolve()
+    if path and file.is_relative_to(root.resolve()) and file.is_file():
+        cache = "public, max-age=31536000, immutable" if path.startswith("_nuxt/") else "no-cache"
+        return FileResponse(file, headers={"Cache-Control": cache})
+    index = root / "index.html"
+    if path.startswith("_nuxt/") or not index.is_file():
+        return JSONResponse({"detail": "Not found"}, 404)
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

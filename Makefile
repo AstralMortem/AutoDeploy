@@ -1,4 +1,4 @@
-.PHONY: check test-db test-services test format types migration web-check web-lint web-types
+.PHONY: check test-db test-services test format types boundaries migration web-check web-lint web-types
 TEST_DB := postgresql+asyncpg://postgres:test@127.0.0.1:55432/postgres
 KEY := AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
@@ -7,7 +7,7 @@ test-db: ## Throwaway Postgres for tests, kept in memory
 	  -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:18-alpine
 	until docker exec ad-test-db pg_isready -qh 127.0.0.1 -U postgres; do sleep 0.5; done
 
-check: test format types ## Everything for the backend: make -j check
+check: test format types boundaries ## Everything for the backend: make -j check
 
 test-services: ## Throwaway Redis and RabbitMQ
 	docker start ad-test-redis ad-test-rabbitmq 2>/dev/null || { \
@@ -25,6 +25,9 @@ format:
 
 types:
 	cd apps/api && uv run mypy
+
+boundaries: ## Which layer and module may import which
+	cd apps/api && uv run lint-imports
 
 migration: test-db ## make migration m="add things"
 	cd apps/api && DATABASE_URL=$(TEST_DB) SECRET_KEY=$(KEY) uv run alembic upgrade head && \

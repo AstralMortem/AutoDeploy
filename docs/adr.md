@@ -15,11 +15,21 @@ Builds and deployments must survive restarts, be cancellable and never overlap f
 plane, and apps get no network path to platform metadata.
 *Trade-off:* roughly 40 MB more idle memory.
 
-## 3. Modules are `models / service / router / jobs`
-*Alternatives:* four layers plus repositories and a unit of work in every module.
-**Decision:** a modular monolith without per-module repositories; the SQLAlchemy session already is the
-repository and the unit of work. External systems sit behind their own adapter classes.
-*Trade-off:* services are tested against a real Postgres, not fakes.
+## 3. Every module is split into core, infrastructure and presentation
+*Alternatives:* `models / service / router / jobs` with the SQLAlchemy session as repository and unit of
+work. Phases 0 to 9 were built that way.
+**Decision:** a modular monolith with commands, queries and handlers (CQRS on one database), repositories
+behind protocols, and import rules checked by a tool. See
+[architecture.md](architecture.md#backend-modules-appsapiautodeploy).
+Chosen simplifications:
+- One `SAUnitOfWork` for all modules. Deploying, previews and backups change several modules in one
+  transaction; each module still declares only the repositories it needs.
+- No event bus: modules call each other's `core/application/services.py` in the same transaction.
+- Long work (deployments, backups) uses several short transactions, never one open for minutes.
+
+*Trade-off:* several files per use case, and explicit mapping between rows and entities. An entity read in
+one transaction must be read again before it is updated in another.
+*Operations:* nothing changed: same database, API, environment variables and commands.
 
 ## 4. Only the worker holds the Docker socket
 **Decision:** the internet-facing API enqueues jobs and reads state from Postgres.

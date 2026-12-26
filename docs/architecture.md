@@ -51,17 +51,38 @@ Docker's default address pools allow roughly 30 bridge networks; `install.sh` wi
 
 | Module | Owns |
 |---|---|
-| `core` | config, database, crypto, job queue, errors |
+| `shared` | base classes, config, database, crypto, job queue, HTTP errors; knows no other module |
 | `identity` | users, sessions, setup, settings |
 | `projects` | projects, environments, applications, variables |
+| `resources` | databases, cache spaces and queues, and their links to applications |
+| `runtime` | Docker engine, containers, server status |
 | `deployments` | state machine, builds, logs, rollback |
-| `infrastructure` | Docker engine, resource providers, server status |
-| `github` | App, installations, webhooks, previews |
 | `networking` | domains, Traefik files, Cloudflare |
-| `observability` | Loki / Prometheus / Tempo queries, telemetry labels |
+| `github` | App, installations, webhooks, previews |
+| `observability` | Loki / Prometheus / Tempo queries |
 | `operations` | backups, audit, events, cleanup |
 
-Routers validate and authorise; services hold the rules; jobs run in the worker.
+Every module has the same three folders:
+
+```text
+<module>/
+  core/
+    domain/          entities, value objects, settings documents, repository protocols
+    application/     commands, queries, one handler for each, ports.py (what the handlers need)
+  infrastructure/    SQLAlchemy models and repositories, clients of Docker, GitHub, Traefik, ...
+  presentation/      endpoints.py and schemas.py (HTTP), jobs.py (worker), providers.py (wiring)
+```
+
+A request goes `endpoint -> provider -> handler -> repository`, a job the same way from `jobs.py`.
+Commands change state and commit once at the end; queries return DTOs and never commit. Logic that
+several handlers share inside one transaction is in `core/application/services.py`, and never commits.
+
+`unit_of_work.py`, `main.py` and `worker.py` in the package root put the modules together. `core` imports
+no framework, no module imports another one's `infrastructure`, and the API cannot reach the Docker
+client. `make boundaries` checks this (contracts in `apps/api/pyproject.toml`).
+
+To add a use case: a command or query, its handler, a provider, an endpoint or job. A new error code
+needs an HTTP status in `presentation/errors.py`; without one the API does not start.
 
 ## Data model
 

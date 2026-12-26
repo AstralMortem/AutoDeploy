@@ -166,7 +166,7 @@ Needs Docker, [uv](https://docs.astral.sh/uv/), Node.js 24 and pnpm 12.
 
 ```bash
 (cd apps/web && pnpm install)
-make -j check       # backend: tests, formatting, types. Starts its own test databases in Docker
+make -j check       # backend: tests, formatting, types, module boundaries. Starts its own test databases in Docker
 make -j web-check   # frontend: lint and types
 make migration m="add things"   # after changing a database model
 ```
