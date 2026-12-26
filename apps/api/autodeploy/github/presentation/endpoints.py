@@ -1,8 +1,11 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 
 from autodeploy.github.core.application.commands import (
+    ApplyBlueprintCommand,
+    CreateFromBlueprintCommand,
     DisconnectCommand,
     ReceiveWebhookCommand,
     StartManifestCommand,
@@ -11,6 +14,7 @@ from autodeploy.github.core.application.commands import (
 from autodeploy.github.core.application.exceptions import InvalidWebhook
 from autodeploy.github.core.application.handlers.blueprints import ReadBlueprintQueryHandler
 from autodeploy.github.core.application.queries import (
+    GetEnvironmentContentQuery,
     GetGitHubStatusQuery,
     ListBranchesQuery,
     ListCommitsQuery,
@@ -21,6 +25,7 @@ from autodeploy.github.core.domain.entities import InstallationID
 from autodeploy.github.presentation import providers
 from autodeploy.github.presentation.blueprint import (
     Blueprint,
+    BlueprintIn,
     BlueprintOut,
     CreatedProject,
     ProjectFromBlueprint,
@@ -28,6 +33,7 @@ from autodeploy.github.presentation.blueprint import (
 )
 from autodeploy.github.presentation.schemas import CodeIn, CommitOut, GitHubStatus, Manifest, RepositoryOut
 from autodeploy.identity.presentation.security import CurrentUser, current_user, require_admin
+from autodeploy.projects.core.domain.ids import EnvironmentID
 from autodeploy.shared.presentation.http.schemas import Repository
 
 router = APIRouter(prefix="/github", tags=["github"])
@@ -101,8 +107,45 @@ async def create_project(
     handler: providers.CreateFromBlueprint,
 ) -> CreatedProject:
     """Create and deploy everything the autodeploy.yaml of a repository describes."""
-    command = body.to_dto(await _read(reader, body), user.email)
+    command = CreateFromBlueprintCommand(
+        name=body.name,
+        description=body.description,
+        content=body.to_content(await _read(reader, body)),
+        created_by=user.email,
+    )
     return CreatedProject(id=(await handler.handle(command)).value)
+
+
+@router.get("/environments/{environment_id}/blueprint", dependencies=_user)
+async def environment_blueprint(
+    environment_id: UUID,
+    ref: Annotated[RepositoryRef, Query()],
+    reader: providers.ReadBlueprint,
+    handler: providers.GetEnvironmentContent,
+) -> BlueprintOut:
+    """The same, compared with what the environment has."""
+    stored = await handler.handle(GetEnvironmentContentQuery(EnvironmentID(environment_id)))
+    return BlueprintOut.from_blueprint(await _read(reader, ref), stored)
+
+
+@router.post("/environments/{environment_id}/blueprint", status_code=202)
+async def apply_blueprint(
+    environment_id: UUID,
+    body: BlueprintIn,
+    user: CurrentUser,
+    reader: providers.ReadBlueprint,
+    content: providers.GetEnvironmentContent,
+    handler: providers.ApplyBlueprint,
+) -> None:
+    """Set the environment up as the autodeploy.yaml says now, and deploy all applications in it."""
+    id = EnvironmentID(environment_id)
+    stored = await content.handle(GetEnvironmentContentQuery(id))
+    command = ApplyBlueprintCommand(
+        environment_id=id,
+        content=body.to_content(await _read(reader, body), stored),
+        created_by=user.email,
+    )
+    await handler.handle(command)
 
 
 @router.post("/webhook", status_code=202)

@@ -95,6 +95,7 @@ Celery needs one extra setting with the shared Redis: see [Celery with the share
 | Use my own domain | Application > **Domains**, then create the DNS record it shows |
 | Deploy a website without a Dockerfile | New application > Build: **Static site** |
 | Deploy only when some folders change | Application > **Settings** > *Only when these paths change* |
+| Apply a changed `autodeploy.yaml` | Project > **Recreate from file** |
 | Preview pull requests | Project > pick a staging environment > *Create previews for pull requests* |
 | Reach another application in the environment | Use its name as the host: `http://api:8000` |
 | Restore one database | **Settings > Backups** |

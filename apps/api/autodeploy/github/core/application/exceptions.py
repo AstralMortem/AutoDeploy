@@ -21,6 +21,7 @@ class GitHubErrorCode(StrEnum):
     GITHUB_FAILED = auto()
     BLUEPRINT_NOT_FOUND = auto()
     INVALID_BLUEPRINT = auto()
+    BLUEPRINT_NOT_APPLICABLE = auto()
 
 
 class NotConnected(Conflict):
@@ -65,3 +66,7 @@ class BlueprintNotFound(NotFound):
 
 class InvalidBlueprint(ApplicationError):
     code: StrEnum = GitHubErrorCode.INVALID_BLUEPRINT
+
+
+class BlueprintNotApplicable(Conflict):
+    code: StrEnum = GitHubErrorCode.BLUEPRINT_NOT_APPLICABLE

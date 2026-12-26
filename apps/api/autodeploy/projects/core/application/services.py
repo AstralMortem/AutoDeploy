@@ -5,6 +5,7 @@ from typing import Any
 
 from autodeploy.identity.core.domain.settings import PlatformSettings
 from autodeploy.networking.core.application.services import add_domain, remove_domain
+from autodeploy.projects.core.application.commands import VariableInput
 from autodeploy.projects.core.application.exceptions import (
     ApplicationNotFound,
     EnvironmentInUse,
@@ -12,7 +13,7 @@ from autodeploy.projects.core.application.exceptions import (
     NameTaken,
 )
 from autodeploy.projects.core.application.ports import IApplicationsUnitOfWork, IProjectsUnitOfWork
-from autodeploy.projects.core.domain.entities import PRODUCTION, Application, Environment, Project
+from autodeploy.projects.core.domain.entities import PRODUCTION, Application, Environment, Project, Variable
 from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID
 from autodeploy.projects.core.domain.repository import IEnvironmentRepository, IVariableRepository
 from autodeploy.projects.core.domain.value_objects import AppConfig
@@ -91,6 +92,29 @@ async def delete_application(
         await remove_domain(uow, domain)
     payload = {"application_id": str(application.id), "delete_volumes": delete_volumes}
     await uow.jobs.enqueue("application.delete", payload, key=f"app:{application.id}", max_attempts=5)
+
+
+async def store_variable(
+    uow: IProjectsUnitOfWork,
+    cipher: ICipher,
+    application_id: ApplicationID,
+    existing: Variable | None,
+    item: VariableInput,
+) -> None:
+    value = None if item.value is None else cipher.encrypt(item.value)
+    if existing is None:
+        await uow.variables.add(
+            Variable.create(
+                application_id=application_id,
+                name=item.name,
+                value=value,
+                is_secret=item.is_secret,
+                is_build=item.is_build,
+            )
+        )
+    else:
+        existing.change(value=value, is_secret=item.is_secret, is_build=item.is_build)
+        await uow.variables.update(existing)
 
 
 async def snapshot_variables(

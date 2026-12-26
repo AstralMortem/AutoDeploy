@@ -8,11 +8,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from autodeploy.github.core.application.commands import (
     BlueprintApplication,
-    CreateFromBlueprintCommand,
+    BlueprintContent,
     ServiceUse,
 )
 from autodeploy.github.core.application.exceptions import InvalidBlueprint
 from autodeploy.github.core.application.handlers.blueprints import FILE
+from autodeploy.github.core.application.queries import EnvironmentContentDTO
 from autodeploy.projects.core.application.commands import VariableInput
 from autodeploy.projects.core.domain.value_objects import STATIC_PORT
 from autodeploy.projects.core.domain.value_objects import AppConfig as DomainAppConfig
@@ -119,26 +120,32 @@ class Blueprint(BaseModel):
                 raise InvalidBlueprint(f"{FILE}: applications.{name}: domains need a port")
         return result
 
-    @property
-    def secrets(self) -> list[str]:
+    def missing_secrets(self, stored: EnvironmentContentDTO | None = None) -> list[str]:
         """Each name once: applications that share one get the same value."""
-        return list(dict.fromkeys(name for item in self.applications.values() for name in item.secrets))
+        applications = stored.applications if stored else {}
+        return list(
+            dict.fromkeys(
+                secret
+                for name, item in self.applications.items()
+                for secret in item.secrets
+                if secret not in applications.get(name, ())
+            )
+        )
 
 
-class ProjectFromBlueprint(RepositoryRef):
-    name: str = Field(min_length=1, max_length=64)
-    description: str = Field(default="", max_length=500)
+class BlueprintIn(RepositoryRef):
+    """The file is read again, from here."""
+
     secrets: dict[VariableName, _Value] = Field(default={}, repr=False)
 
-    def to_dto(self, blueprint: Blueprint, created_by: str) -> CreateFromBlueprintCommand:
-        if missing := [name for name in blueprint.secrets if not self.secrets.get(name)]:
+    def to_content(
+        self, blueprint: Blueprint, stored: EnvironmentContentDTO | None = None
+    ) -> BlueprintContent:
+        if missing := [name for name in blueprint.missing_secrets(stored) if not self.secrets.get(name)]:
             raise InvalidBlueprint(f"Enter a value for {', '.join(missing)}")
-        return CreateFromBlueprintCommand(
-            name=self.name,
-            description=self.description,
+        return BlueprintContent(
             services=blueprint.services,
             applications=[self._application(name, item) for name, item in blueprint.applications.items()],
-            created_by=created_by,
         )
 
     def _application(self, name: str, item: BlueprintApp) -> BlueprintApplication:
@@ -147,7 +154,8 @@ class ProjectFromBlueprint(RepositoryRef):
             for key, value in item.variables.items()
         ]
         secret = [
-            VariableInput(name=key, value=self.secrets[key], is_secret=True, is_build=False)
+            # None keeps the stored value.
+            VariableInput(name=key, value=self.secrets.get(key) or None, is_secret=True, is_build=False)
             for key in dict.fromkeys(item.secrets)
         ]
         return BlueprintApplication(
@@ -157,6 +165,11 @@ class ProjectFromBlueprint(RepositoryRef):
             variables=plain + secret,
             domains=item.domains,
         )
+
+
+class ProjectFromBlueprint(BlueprintIn):
+    name: str = Field(min_length=1, max_length=64)
+    description: str = Field(default="", max_length=500)
 
 
 class CreatedProject(Response):
@@ -176,10 +189,17 @@ class BlueprintOut(Response):
 
     services: dict[str, ResourceKind]
     applications: list[BlueprintAppOut]
-    secrets: list[str]
+    secrets: list[str]  # that need a value
+    unmentioned: list[str]  # in the environment, but not in the file
 
     @classmethod
-    def from_blueprint(cls, blueprint: Blueprint) -> Self:
+    def from_blueprint(cls, blueprint: Blueprint, stored: EnvironmentContentDTO | None = None) -> Self:
+        unmentioned = (
+            [name for name in stored.services if name not in blueprint.services]
+            + [name for name in stored.applications if name not in blueprint.applications]
+            if stored
+            else []
+        )
         return cls(
             services=blueprint.services,
             applications=[
@@ -192,5 +212,6 @@ class BlueprintOut(Response):
                 )
                 for name, item in blueprint.applications.items()
             ],
-            secrets=blueprint.secrets,
+            secrets=blueprint.missing_secrets(stored),
+            unmentioned=unmentioned,
         )

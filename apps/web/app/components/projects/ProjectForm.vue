@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AppConfig, Blueprint } from '~/utils/types'
+import type { RepositoryRef } from '~/utils/types'
 
 const open = ref(false)
 const kind = ref('github')
@@ -10,17 +10,13 @@ const kinds = [
 const state = reactive({ name: '', description: '' })
 const { pending, run } = useAction()
 
-const repository = ref<Pick<AppConfig, 'repository' | 'installation_id' | 'branch'>>({ repository: null, installation_id: null, branch: null })
+const repository = ref<RepositoryRef>({ repository: null, installation_id: null, branch: null })
 const secrets = ref<Record<string, string>>({})
-const { data: blueprint, status, error, execute, clear } = useLazyAsyncData('github-blueprint', () => api<Blueprint>('/github/blueprint', { query: repository.value }), { immediate: false })
+const ready = ref(false)
 
-watch(() => [repository.value.repository, repository.value.branch], ([name, branch], [previous]) => {
-  clear()
-  secrets.value = {}
-  if (!name || !branch) return
+watch(() => repository.value.repository, (name, previous) => {
   // Follows the repository until the user types a name.
-  if (!state.name || state.name === previous?.split('/')[1]) state.name = name.split('/')[1]!
-  execute()
+  if (name && (!state.name || state.name === previous?.split('/')[1])) state.name = name.split('/')[1]!
 })
 
 function submit() {
@@ -56,39 +52,13 @@ function submit() {
           color="neutral"
           aria-label="Start from"
         />
-        <template v-if="kind === 'github'">
-          <RepositoryFields v-model="repository" />
-          <UAlert
-            v-if="error"
-            color="warning"
-            variant="subtle"
-            icon="i-lucide-file-warning"
-            :title="error.statusCode === 404 ? 'No autodeploy.yaml' : 'This repository cannot be used yet'"
-            :description="errorMessage(error)"
-            :actions="[{ label: 'How to write the file', to: 'https://github.com/AstralMortem/AutoDeploy/blob/main/docs/autodeploy-yaml.md', target: '_blank' }]"
-          />
-          <USkeleton
-            v-else-if="status === 'pending'"
-            class="h-24"
-          />
-          <template v-else-if="blueprint">
-            <BlueprintSummary :blueprint="blueprint" />
-            <UFormField
-              v-for="name in blueprint.secrets"
-              :key="name"
-              :label="name"
-              :name="name"
-            >
-              <UInput
-                v-model="secrets[name]"
-                type="password"
-                autocomplete="off"
-                required
-                class="w-full"
-              />
-            </UFormField>
-          </template>
-        </template>
+        <BlueprintFields
+          v-if="kind === 'github'"
+          v-model:repository="repository"
+          v-model:secrets="secrets"
+          v-model:ready="ready"
+          url="/github/blueprint"
+        />
         <UFormField
           label="Name"
           name="name"
@@ -113,7 +83,7 @@ function submit() {
         <UButton
           type="submit"
           :label="kind === 'github' ? 'Create and deploy' : 'Create'"
-          :disabled="kind === 'github' && !blueprint"
+          :disabled="kind === 'github' && !ready"
           :loading="pending"
         />
       </UForm>

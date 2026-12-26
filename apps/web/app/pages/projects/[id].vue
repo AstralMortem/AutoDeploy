@@ -122,11 +122,19 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
         <h2 class="font-semibold text-highlighted">
           Applications in {{ environment.name }}
         </h2>
-        <UButton
-          icon="i-lucide-plus"
-          label="New application"
-          :to="`/applications/new?environment=${environment.id}`"
-        />
+        <div class="flex gap-2">
+          <ApplyBlueprint
+            v-if="!environment.preview_number"
+            :key="environment.id"
+            :environment="environment"
+            @applied="refreshNuxtData()"
+          />
+          <UButton
+            icon="i-lucide-plus"
+            label="New application"
+            :to="`/applications/new?environment=${environment.id}`"
+          />
+        </div>
       </div>
       <UTable
         :data="environment.applications"
