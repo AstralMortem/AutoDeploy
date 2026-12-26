@@ -30,15 +30,15 @@ from autodeploy.observability.core.application.handlers.telemetry import (
     SearchTracesQueryHandler,
 )
 from autodeploy.observability.infrastructure.built_in import built_in_dashboards
-from autodeploy.observability.infrastructure.telemetry import GrafanaTelemetry
+from autodeploy.observability.infrastructure.telemetry import StackTelemetry
 from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.infrastructure.crypto import get_cipher
 from autodeploy.shared.presentation.http.wiring import provide
 from autodeploy.unit_of_work import SAUnitOfWork
 
 
-def get_telemetry() -> GrafanaTelemetry:
-    return GrafanaTelemetry(installed=get_config().observability)
+def get_telemetry() -> StackTelemetry:
+    return StackTelemetry(installed=get_config().observability)
 
 
 SearchLogs = Annotated[

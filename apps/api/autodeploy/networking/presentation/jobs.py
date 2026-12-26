@@ -15,8 +15,6 @@ from autodeploy.networking.core.application.handlers.domains import (
     VerifyPendingDomainsCommandHandler,
 )
 from autodeploy.networking.core.application.handlers.routes import (
-    GLITCHTIP,
-    GRAFANA,
     ReconcileRoutesCommandHandler,
     SyncPlatformRoutesCommandHandler,
 )
@@ -24,7 +22,6 @@ from autodeploy.networking.core.domain.entities import DnsRecord
 from autodeploy.networking.core.domain.ids import DomainID
 from autodeploy.networking.presentation.providers import get_dns, get_route_sync, get_routes, get_verifier
 from autodeploy.projects.core.domain.ids import ApplicationID
-from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.infrastructure.jobs import JobContext, job, periodic
 from autodeploy.unit_of_work import SAUnitOfWork
 
@@ -61,7 +58,5 @@ async def reconcile_routes() -> None:
 
 @periodic(10)
 async def sync_platform_routes() -> None:
-    config = get_config()
-    hosts = {GRAFANA: config.grafana_host, GLITCHTIP: config.glitchtip_host}
-    handler = SyncPlatformRoutesCommandHandler(SAUnitOfWork(), get_routes(), get_verifier(), hosts)
+    handler = SyncPlatformRoutesCommandHandler(SAUnitOfWork(), get_routes(), get_verifier())
     await handler.handle(SyncPlatformRoutesCommand())

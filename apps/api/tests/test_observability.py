@@ -31,7 +31,7 @@ def answers(monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict[str, Any]], dict
 
 
 async def test_disabled(client: httpx.AsyncClient) -> None:
-    assert (await client.get("/api/v1/observability")).json() == {"enabled": False, "grafana_url": None}
+    assert (await client.get("/api/v1/observability")).json() == {"enabled": False}
     app = await make_app(client)
     assert (await client.get(f"/api/v1/applications/{app['id']}/telemetry/logs")).status_code == 409
 

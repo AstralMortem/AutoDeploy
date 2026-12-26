@@ -1,7 +1,7 @@
 ---
 name: configure-observability-logging
 description: >-
-  Wire a Python backend into the AutoDeploy observability stack (Grafana/Alloy):
+  Wire a Python backend into the AutoDeploy observability stack (Alloy):
   structured JSON logging via structlog (with OpenTelemetry trace correlation),
   Prometheus metrics scraped from a /metrics endpoint, OTLP traces to Tempo,
   plus optional error tracking (sentry-sdk) and continuous
@@ -9,8 +9,7 @@ description: >-
   logging/metrics/tracing/errors/profiling in a FastAPI, Django,
   Flask, or plain-Python service that ships to this stack. Triggers: "configure
   logging", "set up structlog", "add prometheus metrics", "connect app to
-  observability / Grafana / Alloy", "JSON logs with trace ids", "add sentry /
-  glitchtip", "add pyroscope / profiling".
+  observability / Alloy", "JSON logs with trace ids", "add sentry", "add pyroscope / profiling".
 ---
 
 # Configure observability logging for a Python backend
@@ -19,7 +18,7 @@ This skill makes any Python service emit signals the shared stack understands:
 
 - **Logs** — structlog renders one JSON object per line to **stdout**; Alloy's
   Docker log source collects them. Each line carries the active `trace_id` /
-  `span_id` so Grafana pivots log → trace.
+  `span_id` so the panel links a log line to its trace.
 - **Metrics** — a Prometheus `/metrics` endpoint (pull model). Alloy scrapes it
   once the metrics port is set in AutoDeploy.
 - **Traces** — `opentelemetry-instrument` auto-instruments the framework and
@@ -29,9 +28,8 @@ This skill makes any Python service emit signals the shared stack understands:
 - **Profiles** (optional) — `pyroscope-io` pushes CPU profiles to Alloy
   (`:4040`) → Pyroscope.
 
-Grafana alert rules (5xx rate, p95 latency, error-log spike, target down,
-container memory) apply to every wired service automatically and notify
-Telegram — no per-app alert config needed, as long as the names below hold.
+The alert rules of the panel (5xx rate, p95 latency, error-log spike, target down,
+container memory) apply to every wired service automatically — no per-app alert config needed, as long as the names below hold.
 
 The reference implementation is `observability/examples/fastapi-demo/`. This
 skill folder is **self-contained and portable** — copy it into any other repo's
@@ -92,8 +90,8 @@ histogram.
 
 7. **Errors → AutoDeploy (optional).** Copy `templates/monitoring.py` and call
    `configure_sentry()` right after `configure_logging()`. AutoDeploy sets
-   `SENTRY_DSN` itself, and shows the errors under **Errors**. To use GlitchTip
-   or Sentry instead, add their DSN as the variable `SENTRY_DSN`. Unset DSN = disabled. Drop expected 4xx / validation errors in
+   `SENTRY_DSN` itself, and shows the errors under **Errors**. To use Sentry
+   instead, add its DSN as the variable `SENTRY_DSN`. Unset DSN = disabled. Drop expected 4xx / validation errors in
    a `before_send` hook if they get noisy.
 
 8. **Profiles → Pyroscope (optional).** Set
@@ -113,10 +111,9 @@ docker logs <container> | tail -1        # one JSON line with non-empty trace_id
 curl -s localhost:8000/metrics | head    # Prometheus exposition text
 ```
 
-Then in Grafana: `{service="<name>"}` in Loki, `up{service="<name>"}` in
-Prometheus, and click a log's `trace_id` to jump
-to the trace in Tempo. If enabled: raise a test exception and check it lands
-under Errors in AutoDeploy; profiles show under the service name in the Pyroscope datasource.
+Then in AutoDeploy: the application's logs, metrics and traces tabs, or a dashboard panel with
+`{service="<name>"}` (Loki) or `up{service="<name>"}` (Prometheus); a log line links to its trace. If enabled: raise a test exception and check it lands
+under Errors in AutoDeploy; profiles show under the service name in Pyroscope (`127.0.0.1:4040` of the server).
 
 ## Notes / pitfalls
 

@@ -496,7 +496,7 @@
           "height": 120,
           "queries": [
             {
-              "expression": "up{job=~\"prometheus|loki|tempo|alloy|grafana|pyroscope|node\"}",
+              "expression": "up{job=~\"prometheus|loki|tempo|alloy|pyroscope|node\"}",
               "label": "{{job}}",
               "unit": "state",
               "warn_at": null,

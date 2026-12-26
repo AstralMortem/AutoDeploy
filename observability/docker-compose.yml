@@ -1,4 +1,4 @@
-# Logs, metrics, traces, profiles and errors. Started by scripts/observability.sh as a project of its own,
+# Logs, metrics, traces and profiles. Started by scripts/observability.sh as a project of its own,
 # so the platform keeps running when this does not. Settings come from platform.env (docs/observability.md).
 name: autodeploy-observability
 
@@ -66,6 +66,8 @@ services:
       - -config.file=/etc/pyroscope/config.yaml # the image's own
       - -retention-period=${PYROSCOPE_RETENTION:-7d}
     environment: { GOMEMLIMIT: "${PYROSCOPE_GOMEMLIMIT:-460MiB}" }
+    # The only way to look at profiles: the panel does not show them. It has no login, so not public.
+    ports: ["127.0.0.1:${PYROSCOPE_PORT:-4040}:4040"]
     volumes: [pyroscope-data:/data]
     mem_limit: ${PYROSCOPE_MEMORY_LIMIT:-512m}
 
@@ -107,92 +109,7 @@ services:
     pid: host
     mem_limit: ${NODE_EXPORTER_MEMORY_LIMIT:-128m}
 
-  # Public only with GRAFANA_DOMAIN: the worker then adds a Traefik route with HTTPS.
-  grafana:
-    <<: *base
-    image: grafana/grafana:13.2.2
-    container_name: obs-grafana
-    profiles: [grafana]
-    ports: ["127.0.0.1:${GRAFANA_PORT:-3003}:3000"]
-    environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
-      GF_AUTH_ANONYMOUS_ENABLED: "false"
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_SERVER_ROOT_URL: ${GRAFANA_DOMAIN:+https://}${GRAFANA_DOMAIN:-http://localhost:3003}
-      GOMEMLIMIT: ${GRAFANA_GOMEMLIMIT:-900MiB}
-      # The Drilldown apps are not used and cost memory.
-      GF_PLUGINS_PREINSTALL_DISABLED: "true"
-      GF_PLUGINS_DISABLE_PLUGINS: grafana-lokiexplore-app,grafana-exploretraces-app,grafana-metricsdrilldown-app,grafana-pyroscope-app
-    volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - grafana-data:/var/lib/grafana
-    depends_on:
-      prometheus: { condition: service_healthy }
-    healthcheck:
-      test: [CMD-SHELL, wget -q --spider http://localhost:3000/api/health]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
-    mem_limit: ${GRAFANA_MEMORY_LIMIT:-1g}
-    networks: [observability, edge]
-
-  # --- error tracking (COMPOSE_PROFILES=...,glitchtip) ---
-
-  glitchtip-postgres:
-    <<: *base
-    image: postgres:18-alpine
-    container_name: obs-glitchtip-postgres
-    profiles: [glitchtip]
-    # Its partitioned tables need more locks than the default allows.
-    command: [postgres, -c, max_locks_per_transaction=512]
-    environment:
-      POSTGRES_USER: glitchtip
-      POSTGRES_PASSWORD: ${GLITCHTIP_DB_PASSWORD:-}
-    volumes: [glitchtip-postgres-data:/var/lib/postgresql]
-    healthcheck:
-      test: [CMD-SHELL, pg_isready -qh 127.0.0.1 -U glitchtip]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    mem_limit: ${GLITCHTIP_POSTGRES_MEMORY_LIMIT:-256m}
-    networks: [glitchtip]
-
-  glitchtip:
-    <<: *base
-    image: glitchtip/glitchtip:7.0.0
-    container_name: obs-glitchtip
-    profiles: [glitchtip]
-    # The administrator is created on the first start; later the command fails, which is fine.
-    command:
-      - sh
-      - -c
-      - python manage.py init_database && { python manage.py createsuperuser --noinput || true; } && SKIP_INIT=true exec ./bin/start.sh
-    ports: ["127.0.0.1:${GLITCHTIP_PORT:-3004}:8000"]
-    environment:
-      DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD:-}@glitchtip-postgres:5432/glitchtip
-      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-}
-      # Goes into the DSNs that applications send errors to.
-      GLITCHTIP_DOMAIN: ${GLITCHTIP_HOST:+https://}${GLITCHTIP_HOST:-http://localhost:3004}
-      EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-consolemail://} # smtp+ssl://user%40domain:password@host:465
-      DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-glitchtip@localhost}
-      ENABLE_USER_REGISTRATION: "False"
-      DJANGO_SUPERUSER_EMAIL: ${GLITCHTIP_ADMIN_EMAIL:-}
-      DJANGO_SUPERUSER_PASSWORD: ${GLITCHTIP_ADMIN_PASSWORD:-}
-      VALKEY_URL: "" # queue and cache in Postgres
-      GLITCHTIP_ENABLE_LOGS: "False" # Loki has them
-      GLITCHTIP_ENABLE_UPTIME: "False"
-      # Lets it call http://telegram-bot:8080. Only the administrator can add such webhooks.
-      GLITCHTIP_ALLOW_PRIVATE_IPS: "True"
-    volumes: [glitchtip-uploads:/code/uploads]
-    depends_on:
-      glitchtip-postgres: { condition: service_healthy }
-    mem_limit: ${GLITCHTIP_MEMORY_LIMIT:-512m}
-    networks: [observability, glitchtip, edge]
-
-  # --- alerts in a chat; started when TELEGRAM_BOT_TOKEN is set ---
+  # --- status on request in a chat; started when TELEGRAM_BOT_TOKEN is set ---
 
   telegram-bot:
     <<: *base
@@ -206,7 +123,6 @@ services:
     command: [python, -uB, /app/bot.py]
     environment:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
     volumes: [./telegram-bot:/app:ro]
     mem_limit: ${TELEGRAM_BOT_MEMORY_LIMIT:-64m}
@@ -216,14 +132,9 @@ volumes:
   loki-data:
   tempo-data:
   prometheus-data:
-  grafana-data:
   alloy-data:
   pyroscope-data:
-  glitchtip-postgres-data:
-  glitchtip-uploads:
 
 networks:
   # Created by the platform's own compose file.
   observability: { name: ad-observability, external: true }
-  edge: { name: ad-edge, external: true }
-  glitchtip:

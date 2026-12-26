@@ -185,7 +185,6 @@ export interface Domain {
 
 export interface ObservabilityStatus {
   enabled: boolean
-  grafana_url: string | null
 }
 
 export interface LogLine {

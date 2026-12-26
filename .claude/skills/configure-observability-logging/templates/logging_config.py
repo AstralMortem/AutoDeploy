@@ -5,7 +5,7 @@ Drop-in structured logging for any Python service that ships to this stack. It:
   * renders every log line as one JSON object on stdout (collected by Alloy's
     Docker log source),
   * injects the active OpenTelemetry ``trace_id`` / ``span_id`` into each line so
-    Grafana can pivot from a log to its trace,
+    the panel can link a log line to its trace,
   * routes stdlib logging (uvicorn, third-party libs) through the same JSON
     renderer, so the whole container speaks one log format.
 
@@ -45,7 +45,7 @@ def _add_trace_context(logger, method_name, event_dict):
 
 
 def _rename_event_to_message(logger, method_name, event_dict):
-    """Loki/Grafana convention: the human text lives under ``message``."""
+    """Loki convention: the human text lives under ``message``."""
     if "event" in event_dict:
         event_dict["message"] = event_dict.pop("event")
     return event_dict

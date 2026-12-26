@@ -7,10 +7,14 @@ and 10 GB of free disk.
 
 ```bash
 git clone <this repository> && cd AutoDeploy
-sudo ./scripts/install.sh                                              # + Postgres, Redis, RabbitMQ; from 4 GB also observability
+sudo ./scripts/install.sh                                              # asks what to install
 sudo PROFILE=minimal ./scripts/install.sh                              # platform only
-sudo PROFILE=full GRAFANA_DOMAIN=grafana.example.com GLITCHTIP_HOST=errors.example.com ./scripts/install.sh
+sudo PROFILE=full ./scripts/install.sh                                 # everything, whatever the memory
 ```
+
+Without a terminal, or with `--yes`, it asks nothing and installs Postgres, Redis and RabbitMQ, and from 4 GB of
+memory also observability. Every script explains itself with `--help`; when a step fails, it shows the end of the
+output and where the rest is.
 
 Open the printed link and create the administrator. Then, in **Settings**: enter the panel domain and the
 server IP. Until the domain works, the panel is plain HTTP, so do this before entering secrets.
@@ -28,7 +32,7 @@ These settings count on the first run. To add the shared services later, set `CO
 |---|---|
 | Panel: api, worker, Traefik, database | 250-320 MB |
 | Shared Postgres, Redis, RabbitMQ | 160-190 MB |
-| Observability (Grafana, Alloy, Loki, Prometheus, Tempo, Pyroscope, node-exporter) | 1.1 GB |
+| Observability (Alloy, Loki, Prometheus, Tempo, Pyroscope, node-exporter) | 1.1 GB |
 | A build | up to `BUILD_MEMORY_MB`, 2 GB by default |
 
 The limits `BUILD_MEMORY_MB`, `BUILD_CPUS`, `BUILD_CONCURRENCY`, `BUILD_CACHE`, `BUILD_TIMEOUT_MINUTES`,
@@ -64,6 +68,7 @@ One database or volume is restored in **Settings > Backups**. A whole server:
 
 ```bash
 # on a new server: put platform.env from the backup into /opt/autodeploy first, then run install.sh
+sudo ./scripts/restore.sh                # lists the backups on this server
 sudo ./scripts/restore.sh /opt/autodeploy/backups/20261226-030000
 ```
 

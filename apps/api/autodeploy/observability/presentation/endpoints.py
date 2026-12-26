@@ -78,9 +78,7 @@ _admin = [Depends(require_admin)]
 
 @router.get("/observability")
 async def status() -> Status:
-    config = get_config()
-    url = f"https://{config.grafana_host}" if config.observability and config.grafana_host else None
-    return Status(enabled=config.observability, grafana_url=url)
+    return Status(enabled=get_config().observability)
 
 
 @router.get("/applications/{application_id}/telemetry/logs")

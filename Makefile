@@ -1,4 +1,4 @@
-.PHONY: check test-db test-services test format types boundaries observability migration web-check web-lint web-types
+.PHONY: check scripts test-db test-services test format types boundaries observability migration web-check web-lint web-types
 TEST_DB := postgresql+asyncpg://postgres:test@127.0.0.1:55432/postgres
 KEY := AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
@@ -28,6 +28,9 @@ types:
 
 observability: ## Configuration of the observability stack
 	observability/check.sh
+
+scripts: ## The scripts in scripts/, without installing anything
+	scripts/check.sh
 
 boundaries: ## Which layer and module may import which
 	cd apps/api && uv run lint-imports

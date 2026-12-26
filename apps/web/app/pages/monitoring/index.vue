@@ -8,15 +8,6 @@ const { data: status } = await useApi<ObservabilityStatus>('/observability', { k
 <template>
   <AppPage title="Monitoring">
     <template #actions>
-      <UButton
-        v-if="status?.grafana_url"
-        :to="status.grafana_url"
-        target="_blank"
-        color="neutral"
-        variant="soft"
-        trailing-icon="i-lucide-external-link"
-        label="Grafana"
-      />
       <DashboardForm v-if="isAdmin && status?.enabled" />
     </template>
     <TelemetryGate>

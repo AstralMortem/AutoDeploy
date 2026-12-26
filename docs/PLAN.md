@@ -35,7 +35,8 @@ no destructive cleanup without a dependency check.
 | 15 Monitoring page with own dashboard editor | `phase/15-dashboards` | done (tried against real Prometheus and Loki with generated data, not on a server) |
 | 16 Errors in the panel, with an own receiver for Sentry SDKs | `phase/16-errors` | done (tried with the Python, Node and browser SDKs through Traefik, not on a server) |
 | 17 Alert rules and channels in the panel; Grafana is optional | `phase/17-alerts` | done (rules tried against real Prometheus and Loki with generated data; not on a server, nor with real Slack or Telegram) |
-| 18 Dashboards and alerts in `autodeploy.yaml` | none | planned |
+| 18 Grafana and GlitchTip removed; friendlier scripts | `phase/18-remove-grafana` | done (install, upgrade, backup, restore and uninstall ran as root in an Ubuntu container against a real Docker; not on a server, and installing Docker itself was not tried) |
+| 19 Dashboards and alerts in `autodeploy.yaml` | none | planned |
 
 ## What changed from the original plan, and why
 

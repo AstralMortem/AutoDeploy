@@ -1,7 +1,4 @@
-"""Telegram relay for Grafana alerts and GlitchTip errors.
-
-POST /grafana           <- Grafana "Webhook" contact point
-POST /glitchtip         <- GlitchTip project alert, "Webhook" recipient
+"""Status of the server on request, in Telegram. Alerts are sent by the panel itself (Alerts > Configuration).
 
 Commands and buttons (/menu) query Prometheus and Loki, and only answer users listed in
 TELEGRAM_ALLOWED_USER_IDS. /start replies to everyone with the chat and user id.
@@ -14,21 +11,18 @@ Standard library only: aiogram peaked at ~170 MB RSS, this runs in ~20 MB.
 import json
 import logging
 import os
-import threading
 import time
 import urllib.parse
 import urllib.request
 from html import escape
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 log = logging.getLogger("telegram-bot")
 
 MAX_LEN = 4096  # Telegram message limit
-SEVERITY_ICON = {"critical": "🚨", "warning": "⚠️"}
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://prometheus:9090")
 LOKI_URL = os.environ.get("LOKI_URL", "http://loki:3100")
-ERROR_LEVEL = '"(?i)error|critical|fatal"'  # same selector as the log-errors alert rule
+ERROR_LEVEL = '"(?i)error|critical|fatal"'  # same selector as the alert rule for error lines
 FS_FILTER = 'job="node", fstype!~"tmpfs|overlay|squashfs"'
 COMMANDS = {
     "menu": "Status buttons",
@@ -37,46 +31,6 @@ COMMANDS = {
     "host": "Host CPU / RAM / disk",
     "errors": "Latest error logs: /errors [service]",
 }
-
-
-def format_grafana(payload: dict) -> str:
-    lines = []
-    for alert in payload.get("alerts", []):
-        firing = alert.get("status") == "firing"
-        labels = alert.get("labels", {})
-        annotations = alert.get("annotations", {})
-        name = labels.get("alertname", "alert")
-        where = labels.get("service") or labels.get("job") or labels.get("name") or labels.get("instance") or ""
-        icon = SEVERITY_ICON.get(labels.get("severity"), "🔥") if firing else "✅"
-        head = f"{icon} <b>{'' if firing else 'RESOLVED: '}{escape(name)}</b>"
-        if where:
-            head += f" · {escape(where)}"
-        lines.append(head)
-        if firing:  # summary/description describe the problem; misleading on recovery
-            if annotations.get("summary"):
-                lines.append(escape(annotations["summary"]))
-            if annotations.get("description"):
-                lines.append(f"<i>{escape(annotations['description'])}</i>")
-        url = alert.get("panelURL") or alert.get("dashboardURL") or alert.get("generatorURL")
-        if url:
-            lines.append(f'<a href="{escape(url)}">Open in Grafana</a>')
-        lines.append("")
-    return "\n".join(lines).strip() or escape(payload.get("title", "Grafana alert"))
-
-
-def format_glitchtip(payload: dict) -> str:
-    # GlitchTip webhooks use the Slack attachment format.
-    lines = []
-    for att in payload.get("attachments", []):
-        title = escape(att.get("title") or "error")
-        link = att.get("title_link")
-        lines.append(f'🐞 <a href="{escape(link)}">{title}</a>' if link else f"🐞 <b>{title}</b>")
-        if att.get("text"):
-            lines.append(escape(att["text"]))
-        for field in att.get("fields", []):
-            lines.append(f"{escape(field.get('title', ''))}: {escape(str(field.get('value', '')))}")
-        lines.append("")
-    return "\n".join(lines).strip() or escape(payload.get("text", "GlitchTip alert"))
 
 
 def parse_user_ids(raw: str) -> set[int]:
@@ -275,54 +229,16 @@ def poll(allowed: set[int]) -> None:
             time.sleep(5)
 
 
-def make_handler(chat_id: str):
-    alert_routes = {"/grafana": format_grafana, "/glitchtip": format_glitchtip}
-
-    class Handler(BaseHTTPRequestHandler):
-        def reply(self, status: int, text: str) -> None:
-            body = text.encode()
-            self.send_response(status)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def do_GET(self) -> None:
-            self.reply(200, "ok") if self.path == "/health" else self.reply(404, "not found")
-
-        def do_POST(self) -> None:
-            if self.path not in alert_routes:
-                return self.reply(404, "not found")
-            try:
-                payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-            except ValueError:
-                return self.reply(400, "invalid json")
-
-            try:
-                send(chat_id, alert_routes[self.path](payload))
-            except Exception:
-                log.exception("telegram send failed")
-                return self.reply(502, "telegram send failed")  # sender retries
-            self.reply(200, "ok")
-
-        def log_message(self, *args) -> None:  # silence per-request access logs
-            pass
-
-    return Handler
-
-
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     if not TOKEN:
         raise SystemExit("TELEGRAM_BOT_TOKEN is required")
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
     allowed = parse_user_ids(os.environ.get("TELEGRAM_ALLOWED_USER_IDS", ""))  # empty = nobody
 
     tg("deleteWebhook")  # left by earlier versions; Telegram refuses polling while one is set
     tg("setMyCommands", commands=[{"command": c, "description": d} for c, d in COMMANDS.items()])
-    threading.Thread(target=poll, args=(allowed,), daemon=True).start()
     log.info("started; %d allowed users", len(allowed))
-
-    ThreadingHTTPServer(("0.0.0.0", 8080), make_handler(chat_id)).serve_forever()
+    poll(allowed)
 
 
 if __name__ == "__main__":

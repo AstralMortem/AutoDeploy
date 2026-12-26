@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Start or stop the observability stack (observability/docker-compose.yml).
+# Start or stop monitoring: the observability stack in observability/docker-compose.yml.
 #
-#   sudo ./scripts/observability.sh up [service...]   # default: everything that platform.env turns on
-#   sudo ./scripts/observability.sh down              # data is kept; --volumes deletes it
+#   sudo ./scripts/observability.sh up [service...]    start it, or apply changed settings
+#   sudo ./scripts/observability.sh down               stop it; its data is kept
+#   sudo ./scripts/observability.sh down --volumes     stop it and delete its data
 #
-# Settings: docs/observability.md. Edit platform.env and run "up" again to apply them.
+# Settings are in platform.env and explained in docs/observability.md.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-[[ -r $ENV_FILE ]] || die "cannot read $ENV_FILE"
+case ${1:-} in up | down) action=$1; shift ;; *) usage; exit 2 ;; esac
+need_settings
 STACK=$(value AUTODEPLOY_SOURCE)/observability
 PROJECT=autodeploy-observability
 
@@ -17,21 +19,18 @@ owner=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}
 
 stack() { docker compose --project-directory "$STACK" --env-file "$ENV_FILE" "$@"; }
 
-case ${1:-} in
-  up)
-    shift
-    # The containers read these files only when they start. Grafana reloads dashboards by itself.
-    CONFIG_HASH=$(cd "$STACK" && find . -type f -not -path './examples/*' -not -path './grafana/dashboards/*' -print0 |
-      sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)
-    COMPOSE_PROFILES=$(value COMPOSE_PROFILES)
-    [[ ! $(value TELEGRAM_BOT_TOKEN) =~ ^[0-9]+: ]] || COMPOSE_PROFILES+=,telegram
-    if [[ $(value GRAFANA) == false ]]; then
-      COMPOSE_PROFILES='*' stack rm --stop --force grafana  # its data stays
-    else
-      COMPOSE_PROFILES+=,grafana
-    fi
-    export CONFIG_HASH COMPOSE_PROFILES
-    stack up -d --wait --wait-timeout 180 "$@" ;;
-  down) shift; COMPOSE_PROFILES='*' stack down "$@" ;;
-  *) die "usage: $0 up [service...] | down [--volumes]" ;;
-esac
+if [[ $action == up ]]; then
+  # The containers read these files only when they start.
+  CONFIG_HASH=$(cd "$STACK" && find . -type f -not -path './examples/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)
+  COMPOSE_PROFILES=
+  [[ ! $(value TELEGRAM_BOT_TOKEN) =~ ^[0-9]+: ]] || COMPOSE_PROFILES=telegram
+  export CONFIG_HASH COMPOSE_PROFILES
+  step "Starting monitoring" stack up -d --wait --wait-timeout 180 --remove-orphans "$@"
+  # The orphans are what earlier versions ran. Their data stays until somebody deletes it.
+  old=$(docker volume ls -q --filter "name=^${PROJECT}_(grafana-data|glitchtip-)" | tr '\n' ' ')
+  [[ -z $old ]] || note "Grafana and GlitchTip are no longer part of AutoDeploy. Their data is kept; to delete it: docker volume rm $old"
+else
+  export COMPOSE_PROFILES='*'
+  step "Stopping monitoring" stack down --remove-orphans "$@"
+fi
+docker network rm "${PROJECT}_glitchtip" >/dev/null 2>&1 || true

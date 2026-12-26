@@ -30,7 +30,6 @@ from autodeploy.shared.presentation.http.schemas import Response
 
 class Status(Response):
     enabled: bool
-    grafana_url: str | None
 
 
 class LogLine(Response):

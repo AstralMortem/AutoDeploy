@@ -1,24 +1,39 @@
 #!/usr/bin/env bash
-# Back up, fetch the newest version, migrate and restart. Applications keep running.
+# Upgrade AutoDeploy: back up, fetch the newest version, migrate and restart. Applications keep running.
 #
-# Settings: AUTODEPLOY_REF=<branch or tag>. A checkout with local changes is not touched.
+#   sudo ./scripts/upgrade.sh
+#   sudo AUTODEPLOY_REF=<branch or tag> ./scripts/upgrade.sh
+#
+# A checkout with local changes is not touched. To go back: check out the old version, run install.sh,
+# then restore.sh with the backup made here.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
-[[ $EUID -eq 0 ]] || die "run as root (sudo)"
-[[ -r $ENV_FILE ]] || die "AutoDeploy is not installed in $HOME_DIR"
-
-say "Backing up"
-"$here/backup.sh"
+[[ $# -eq 0 ]] || die "unknown argument $1. See --help"
+[[ $EUID -eq 0 ]] || die "run as root: sudo $0"
+need_settings
 SOURCE=$(value AUTODEPLOY_SOURCE)
-if [[ -d $SOURCE/.git ]]; then
-  previous=$(git -C "$SOURCE" rev-parse --short HEAD)
-  [[ -z $(git -C "$SOURCE" status --porcelain) ]] || die "$SOURCE has local changes"
-  say "Fetching the newest version"
+[[ ! -d $SOURCE/.git || -z $(git -C "$SOURCE" status --porcelain) ]] ||
+  die "$SOURCE has local changes. See them with: git -C $SOURCE status"
+
+fetch() {
   git -C "$SOURCE" fetch -q --tags origin
   if [[ -n ${AUTODEPLOY_REF:-} ]]; then git -C "$SOURCE" checkout -q "$AUTODEPLOY_REF"; fi
   if git -C "$SOURCE" symbolic-ref -q HEAD >/dev/null; then git -C "$SOURCE" merge -q --ff-only; fi
-  say "$previous -> $(git -C "$SOURCE" rev-parse --short HEAD)"
+}
+
+"$here/backup.sh"
+title "Upgrade"
+if [[ -d $SOURCE/.git ]]; then
+  previous=$(git -C "$SOURCE" rev-parse HEAD)
+  step "Fetching the newest version" fetch
+  changes=$(git -C "$SOURCE" rev-list --count --no-merges "$previous..HEAD")
+  if [[ $previous == "$(git -C "$SOURCE" rev-parse HEAD)" ]]; then
+    note "This is already the newest version"
+  else
+    note "${previous:0:7} -> $(git -C "$SOURCE" rev-parse --short=7 HEAD), $changes changes:"
+    git -C "$SOURCE" log --no-merges -n 10 --format='    %s' "$previous..HEAD"
+  fi
 fi
-# Migrations only go forward. To go back: check out the old version, then restore the backup above.
+rm -f "$LOG" # exec skips the clean-up on exit
 exec "$SOURCE/scripts/install.sh"
