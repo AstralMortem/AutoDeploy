@@ -66,7 +66,10 @@ def create_app() -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, error: RequestValidationError) -> JSONResponse:
         # Leave out `input`: it echoes submitted passwords and secrets.
-        fields = [{"field": ".".join(map(str, e["loc"][1:])), "message": e["msg"]} for e in error.errors()]
+        fields = [
+            {"field": ".".join(map(str, e["loc"][1:])), "message": e["msg"].removeprefix("Value error, ")}
+            for e in error.errors()
+        ]
         detail = "; ".join(f"{f['field']}: {f['message']}" if f["field"] else f["message"] for f in fields)
         return JSONResponse({"detail": detail, "fields": fields}, 422)
 

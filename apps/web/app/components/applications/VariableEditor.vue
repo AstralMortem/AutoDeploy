@@ -17,7 +17,7 @@ const importText = ref('')
 const importSecret = ref(true)
 
 async function save() {
-  const body = rows.value.map(({ name, value, is_secret, stored }) => ({ name, is_secret, value: value || (stored ? null : '') }))
+  const body = rows.value.map(({ name, value, is_secret, is_build, stored }) => ({ name, is_secret, is_build, value: value || (stored ? null : '') }))
   if (await run(() => api(url, { method: 'PUT', body }), 'Saved. Deploy to apply')) await refresh()
 }
 
@@ -70,6 +70,11 @@ async function importEnv() {
         v-model="row.is_secret"
         label="Secret"
       />
+      <USwitch
+        v-model="row.is_build"
+        label="Build"
+        title="Also available while building: as a build argument, or as a secret mount if secret"
+      />
       <UButton
         color="neutral"
         variant="ghost"
@@ -84,7 +89,7 @@ async function importEnv() {
         variant="soft"
         icon="i-lucide-plus"
         label="Add variable"
-        @click="rows.push({ name: '', value: '', is_secret: true, stored: false })"
+        @click="rows.push({ name: '', value: '', is_secret: true, is_build: false, stored: false })"
       />
       <UModal
         v-model:open="importing"

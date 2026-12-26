@@ -19,6 +19,10 @@ if TYPE_CHECKING:
 APP_LABEL = "autodeploy.app_id"
 
 
+def image_repository(application_id: UUID) -> str:
+    return f"autodeploy-app/{application_id.hex[-12:]}"
+
+
 def container_spec(
     deployment: Deployment, config: AppConfig, image: str, variables: dict[str, str]
 ) -> dict[str, Any]:
@@ -98,6 +102,8 @@ async def delete(ctx: JobContext) -> None:
     for container in await _app_containers(docker, ctx.payload["application_id"]):
         await docker.stop(container)
         await docker.remove(container)
+    for tag in await docker.image_tags(f"{APP_LABEL}={ctx.payload['application_id']}"):
+        await docker.remove_image(tag)
     async with session_scope() as session:
         application = await session.get(Application, UUID(ctx.payload["application_id"]))
         if application is None:

@@ -88,7 +88,10 @@ async def update_application(application_id: UUID, body: dict[str, Any], db: Db)
     try:
         service.update_application(application, body)
     except ValidationError as error:
-        problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}".lstrip(": ") for e in error.errors()]
+        problems = [
+            f"{'.'.join(map(str, e['loc']))}: {e['msg'].removeprefix('Value error, ')}".lstrip(": ")
+            for e in error.errors()
+        ]
         raise AppError("; ".join(problems)) from None
     return AppOut.model_validate(application)
 

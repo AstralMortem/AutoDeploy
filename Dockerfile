@@ -33,4 +33,7 @@ CMD ["uvicorn", "autodeploy.main:create_app", "--factory", "--host", "0.0.0.0", 
 # The worker talks to the Docker socket, which is root on the host either way, so it runs as root.
 FROM api AS worker
 USER root
+RUN apt-get update -qq && apt-get install -yqq --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/
+COPY --from=docker:29-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/
 CMD ["python", "-m", "autodeploy.worker"]

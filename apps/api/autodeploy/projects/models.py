@@ -51,6 +51,12 @@ class Application(Entity):
     branch: Mapped[str | None] = mapped_column(String(250))
     auto_deploy: Mapped[bool] = mapped_column(default=True)
 
+    build_strategy: Mapped[str] = mapped_column(String(16), default="dockerfile")  # dockerfile | static
+    build_context: Mapped[str] = mapped_column(String(200), default=".")
+    dockerfile_path: Mapped[str] = mapped_column(String(200), default="Dockerfile")
+    build_command: Mapped[str | None] = mapped_column(Text)
+    static_output: Mapped[str] = mapped_column(String(200), default="dist")
+
     start_command: Mapped[str | None] = mapped_column(Text)
     port: Mapped[int | None]  # none: a worker without inbound traffic
     health_path: Mapped[str | None] = mapped_column(String(200))
@@ -83,3 +89,5 @@ class Variable(Entity):
     name: Mapped[str] = mapped_column(String(128))
     value: Mapped[str] = mapped_column(Text)
     is_secret: Mapped[bool]
+    # Also given to the build: as a build argument, or as a secret mount when is_secret.
+    is_build: Mapped[bool] = mapped_column(default=False)

@@ -23,7 +23,7 @@ no destructive cleanup without a dependency check.
 | 2 Projects, environments, apps, variables, container deploys | `phase/2-projects-apps` | done |
 | 3 Shared Postgres / Redis / RabbitMQ | `phase/3-shared-infrastructure` | done |
 | 4 GitHub App, webhooks | `phase/4-github` | done (not yet tried against a real GitHub App) |
-| 5 Build engine, rollback | `phase/5-build-engine` | todo |
+| 5 Build engine, rollback | `phase/5-build-engine` | done |
 | 6 Traefik routing, domains, TLS, Cloudflare | `phase/6-networking` | todo |
 | 7 Observability | `phase/7-observability` | todo |
 | 8 PR previews, monorepos, Checks API | `phase/8-advanced-github` | todo |

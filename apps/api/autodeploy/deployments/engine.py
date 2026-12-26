@@ -1,7 +1,10 @@
 """Runs deployments. Worker only."""
 
 import asyncio
+import tempfile
 import time
+from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -13,10 +16,12 @@ from autodeploy.core.crypto import decrypt_json
 from autodeploy.core.db import session_scope, utcnow
 from autodeploy.core.errors import AppError
 from autodeploy.core.jobs import Job, JobContext, job
+from autodeploy.deployments import builds
 from autodeploy.deployments.logs import DeploymentLogger
 from autodeploy.deployments.models import IN_PROGRESS, Deployment
 from autodeploy.deployments.service import report
-from autodeploy.infrastructure.containers import APP_LABEL, attach_platform, container_spec
+from autodeploy.github.client import installation_token
+from autodeploy.infrastructure.containers import APP_LABEL, attach_platform, container_spec, image_repository
 from autodeploy.infrastructure.docker import DockerEngine, get_docker
 from autodeploy.projects.schemas import AppConfig
 from autodeploy.resources.service import linked_variables
@@ -24,6 +29,7 @@ from autodeploy.resources.service import linked_variables
 log = structlog.get_logger("autodeploy.deployments")
 
 MAX_ATTEMPTS = 3
+KEEP_IMAGES = 5
 STABLE_SECONDS = 10  # how long a container without a port must stay up to count as healthy
 
 
@@ -40,6 +46,7 @@ async def run_deployment(ctx: JobContext) -> None:
             return
         if deployment.status == "active":  # interrupted after going live: only the cleanup is left
             await remove_previous(get_docker(), deployment)
+            await prune_images(get_docker(), deployment.application_id)
             return
         if deployment.status not in IN_PROGRESS:
             return
@@ -50,10 +57,11 @@ async def run_deployment(ctx: JobContext) -> None:
         if deployment.status != "queued":
             deployment.move_to("queued")
         deployment.started_at = utcnow()
-        variables: dict[str, str] = decrypt_json(deployment.variables)
+        snapshot: dict[str, dict[str, Any]] = decrypt_json(deployment.variables)
 
-    async with DeploymentLogger(deployment_id, set(variables.values())) as output:
-        run = DeploymentRun(deployment, variables, output, get_docker())
+    secrets = {item["value"] for item in snapshot.values() if item["secret"]}
+    async with DeploymentLogger(deployment_id, secrets) as output:
+        run = DeploymentRun(deployment, snapshot, output, get_docker())
         try:
             async with session_scope() as session:
                 run.use_resources(await linked_variables(session, deployment.application_id))
@@ -83,14 +91,15 @@ class DeploymentRun:
     def __init__(
         self,
         deployment: Deployment,
-        variables: dict[str, str],
+        snapshot: dict[str, dict[str, Any]],
         output: DeploymentLogger,
         docker: DockerEngine,
     ) -> None:
         self.deployment = deployment
         self.application = deployment.application
         self.config = AppConfig.model_validate(deployment.config)
-        self.variables = variables
+        self.snapshot = snapshot
+        self.variables: dict[str, str] = {name: item["value"] for name, item in snapshot.items()}
         self.output = output
         self.docker = docker
         self.stopped: list[str] = []  # previous containers to start again if this deployment fails
@@ -116,7 +125,9 @@ class DeploymentRun:
             row = await session.get_one(Deployment, self.deployment.id)
             row.move_to(status)
             row.image = self.deployment.image
-            if status == "deploying":
+            row.commit_sha = self.deployment.commit_sha
+            row.commit_message = self.deployment.commit_message
+            if status == "building" or (status == "deploying" and row.rollback_of):
                 await report(session, row)
         self.output.stage = status
 
@@ -134,11 +145,15 @@ class DeploymentRun:
             await report(session, row)
 
     async def _resolve_image(self) -> str:
-        if self.deployment.image:
-            self.output.write(f"Using existing image {self.deployment.image}")
-            return self.deployment.image
+        if existing := self.deployment.image:
+            self.output.write(f"Using existing image {existing}")
+            if not await self.docker.has_image(existing):
+                if self.config.source != "image":
+                    raise DeploymentError("That image is no longer on this server. Deploy the commit again")
+                await self.docker.pull(existing, self.output.write)
+            return existing
         if self.config.source != "image":
-            raise DeploymentError("Building from source arrives with the build engine")
+            return await self._build()
         assert self.config.image  # guaranteed by AppConfig
         self.output.write(f"Pulling {self.config.image}")
         await self.docker.pull(self.config.image, self.output.write)
@@ -146,6 +161,39 @@ class DeploymentRun:
         # Pin what the tag points to now, so a rollback gets this exact image.
         self.deployment.image = info["RepoDigests"][0] if info["RepoDigests"] else self.config.image
         return self.deployment.image
+
+    async def _build(self) -> str:
+        deployment, config = self.deployment, self.config
+        with tempfile.TemporaryDirectory(prefix="ad-build-") as directory:
+            source = Path(directory) / "source"
+            await self._enter("cloning")
+            token = None
+            url = config.git_url or f"https://github.com/{config.repository}.git"
+            if config.source == "github" and config.installation_id:
+                url = f"https://github.com/{config.repository}.git"
+                token = await installation_token(config.installation_id)
+                self.output.hide(token)
+            ref = deployment.commit_sha or deployment.ref or config.branch
+            assert ref  # guaranteed by AppConfig
+            self.output.write(f"Fetching {ref} from {url}")
+            commit = await builds.clone(url, ref, token, source, self.output.write)
+            deployment.commit_sha, deployment.commit_message = commit.sha, commit.message
+            self.output.write(f"Commit {commit.sha[:7]}")
+
+            await self._enter("building")
+            image = f"{image_repository(deployment.application_id)}:{deployment.id.hex[-10:]}"
+            chosen = {name: item for name, item in self.snapshot.items() if item["build"]}
+            await builds.build(
+                config,
+                source,
+                image,
+                labels={APP_LABEL: str(deployment.application_id), "autodeploy.commit": commit.sha},
+                arguments={name: item["value"] for name, item in chosen.items() if not item["secret"]},
+                secrets={name: item["value"] for name, item in chosen.items() if item["secret"]},
+                on_line=self.output.write,
+            )
+        deployment.image = image
+        return image
 
     async def _start(self, image: str) -> None:
         await self.docker.ensure_network(self.application.environment.network)
@@ -211,6 +259,7 @@ class DeploymentRun:
             row.application.runtime_status = "running"
             await report(session, row)
         await remove_previous(self.docker, self.deployment)
+        await prune_images(self.docker, self.deployment.application_id)
 
     async def undo(self) -> None:
         """Remove the new container and bring the previous one back. Never raises: it runs while failing."""
@@ -237,6 +286,30 @@ async def remove_previous(docker: DockerEngine, deployment: Deployment) -> None:
     for name in await previous_containers(docker, deployment):
         await docker.stop(name)
         await docker.remove(name)
+
+
+async def prune_images(docker: DockerEngine, application_id: UUID) -> None:
+    """Keep the images of the last deployments for rollback, and remove the rest."""
+    async with session_scope() as session:
+        rows = await session.scalars(
+            select(Deployment)
+            .where(
+                Deployment.application_id == application_id,
+                Deployment.status.in_(("active", "superseded", "rolled_back")),
+                Deployment.image.is_not(None),
+            )
+            .order_by(Deployment.id.desc())
+        )
+        kept: list[str] = []
+        for row in rows:
+            assert row.image
+            if row.image in kept or len(kept) < KEEP_IMAGES or row.status == "active":
+                kept.append(row.image)
+            else:
+                row.image = None  # not available for rollback any more
+    for tag in await docker.image_tags(f"{APP_LABEL}={application_id}"):
+        if tag not in kept:
+            await docker.remove_image(tag)
 
 
 async def _probe(address: str, port: int, path: str | None) -> str:

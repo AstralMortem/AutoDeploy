@@ -161,5 +161,7 @@ async def test_interrupted_deployment_starts_over(client: httpx.AsyncClient, doc
 
 async def test_worker_app_without_port(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(engine, "STABLE_SECONDS", 2)
-    app = await make_app(client, name="worker", port=None, start_command="echo ready; exec sleep 600")
+    app = await make_app(
+        client, name="worker", port=None, start_command="echo ready; trap 'exit 0' TERM; sleep 600 & wait"
+    )
     assert (await deploy(client, app["id"]))["status"] == "active"

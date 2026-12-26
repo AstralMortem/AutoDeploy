@@ -49,8 +49,8 @@ async def test_secrets_are_encrypted_and_never_returned(client: httpx.AsyncClien
     assert (await client.put(url, json=body)).status_code == 204
     listed = await client.get(url)
     assert listed.json() == [
-        {"name": "MODE", "value": "fast", "is_secret": False},
-        {"name": "TOKEN", "value": None, "is_secret": True},
+        {"name": "MODE", "value": "fast", "is_secret": False, "is_build": False},
+        {"name": "TOKEN", "value": None, "is_secret": True, "is_build": False},
     ]
     async with session_scope() as session:
         rows = (await session.scalars(Variable.__table__.select().with_only_columns(Variable.value))).all()
