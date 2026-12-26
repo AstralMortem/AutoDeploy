@@ -167,6 +167,7 @@ Needs Docker, [uv](https://docs.astral.sh/uv/), Node.js 24 and pnpm 12.
 ```bash
 (cd apps/web && pnpm install)
 make -j check       # backend: tests, formatting, types, module boundaries. Starts its own test databases in Docker
+make observability  # configuration of the observability stack
 make -j web-check   # frontend: lint and types
 make migration m="add things"   # after changing a database model
 ```
@@ -178,4 +179,4 @@ To see a change in the panel, run the `docker compose` command from [section 4](
 | `apps/api` | API and worker: Python, FastAPI, SQLAlchemy |
 | `apps/web` | Panel: Nuxt 4, Nuxt UI |
 | `scripts` | install, upgrade, backup, restore, uninstall |
-| `observability` | what AutoDeploy adds to the observability stack |
+| `observability` | Grafana, Loki, Prometheus, Tempo and Alloy: configuration and dashboards |

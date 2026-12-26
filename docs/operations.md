@@ -7,9 +7,9 @@ and 10 GB of free disk.
 
 ```bash
 git clone <this repository> && cd AutoDeploy
-sudo ./scripts/install.sh                                              # platform + Postgres, Redis, RabbitMQ
+sudo ./scripts/install.sh                                              # + Postgres, Redis, RabbitMQ; from 4 GB also observability
 sudo PROFILE=minimal ./scripts/install.sh                              # platform only
-sudo OBSERVABILITY_SRC=/path/to/observability GRAFANA_DOMAIN=grafana.example.com ./scripts/install.sh
+sudo PROFILE=full GRAFANA_DOMAIN=grafana.example.com GLITCHTIP_HOST=errors.example.com ./scripts/install.sh
 ```
 
 Open the printed link and create the administrator. Then, in **Settings**: enter the panel domain and the
@@ -18,7 +18,9 @@ server IP. Until the domain works, the panel is plain HTTP, so do this before en
 Everything the installation keeps is in `/opt/autodeploy`: `platform.env` and `backups`.
 **Copy `platform.env` somewhere else.** It has the encryption key; without it, stored secrets are lost.
 
-To add the shared services later, set `COMPOSE_PROFILES=services` in `platform.env` and run `install.sh` again.
+These settings count on the first run. To add the shared services later, set `COMPOSE_PROFILES=services` in
+`platform.env` and run `install.sh` again; for metrics, traces and log history set `OBSERVABILITY=true`
+([more](observability.md#turn-it-on)).
 
 ## Memory, measured when idle
 

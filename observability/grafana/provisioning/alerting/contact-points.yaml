@@ -1,0 +1,14 @@
+apiVersion: 1
+
+# Telegram via the telegram-bot service. Only the contact point is provisioned:
+# pick it in Alerting > Notification policies (default policy) so existing UI
+# policies aren't overwritten.
+contactPoints:
+  - orgId: 1
+    name: telegram
+    receivers:
+      - uid: telegram-bot
+        type: webhook
+        settings:
+          url: http://telegram-bot:8080/grafana
+          httpMethod: POST

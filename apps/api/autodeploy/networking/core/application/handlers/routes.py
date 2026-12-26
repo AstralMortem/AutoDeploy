@@ -11,7 +11,9 @@ from autodeploy.shared.core.application.ports.uow import IUnitOfWork
 
 PLATFORM = "platform"
 GRAFANA = "grafana"
-GRAFANA_URL = "http://obs-grafana:3000"
+GLITCHTIP = "glitchtip"
+# Parts of the observability stack that have a login, so they may be public.
+SITES = {GRAFANA: "http://obs-grafana:3000", GLITCHTIP: "http://obs-glitchtip:8000"}
 
 
 class ReconcileRoutesCommandHandler(CommandHandler[ReconcileRoutesCommand, None]):
@@ -27,31 +29,33 @@ class ReconcileRoutesCommandHandler(CommandHandler[ReconcileRoutesCommand, None]
             applications = await self._uow.applications.list_all()
         for application in applications:
             await self._sync.sync(application.id)
-        self._routes.keep_only({PLATFORM, GRAFANA, *(route_owner(item.id) for item in applications)})
+        self._routes.keep_only({PLATFORM, *SITES, *(route_owner(item.id) for item in applications)})
 
 
 class SyncPlatformRoutesCommandHandler(CommandHandler[SyncPlatformRoutesCommand, None]):
     """The panel keeps answering on the server's IP until its domain is proven to work."""
 
     def __init__(
-        self, uow: IUnitOfWork, routes: IRoutes, verifier: IDomainVerifier, grafana_domain: str
+        self, uow: IUnitOfWork, routes: IRoutes, verifier: IDomainVerifier, hosts: dict[str, str]
     ) -> None:
         self._uow = uow
         self._routes = routes
         self._verifier = verifier
-        self._grafana_domain = grafana_domain
+        self._hosts = hosts  # of SITES; empty: not public
 
     async def handle(self, cmd: SyncPlatformRoutesCommand) -> None:
         async with self._uow:
             settings = await self._uow.settings.get(PlatformSettings) or PlatformSettings()
-        domain, grafana = settings.platform_domain, self._grafana_domain
+        domain = settings.platform_domain
         self._routes.publish_platform(
             domain, domain is not None and await self._is_verified(PLATFORM, domain, settings)
         )
-        if grafana and await self._is_verified(GRAFANA, grafana, settings):
-            self._routes.publish(GRAFANA, [(grafana, True)], GRAFANA_URL)
-        else:
-            self._routes.remove(GRAFANA)
+        for owner, url in SITES.items():
+            host = self._hosts.get(owner)
+            if host and await self._is_verified(owner, host, settings):
+                self._routes.publish(owner, [(host, True)], url)
+            else:
+                self._routes.remove(owner)
 
     async def _is_verified(self, owner: str, domain: str, settings: PlatformSettings) -> bool:
         """Checked until it succeeds once; the result is kept per domain."""

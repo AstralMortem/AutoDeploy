@@ -1,0 +1,18 @@
+# --- Structured logging + trace correlation ---
+structlog==25.1.0
+
+# --- Prometheus metrics (choose the one for your framework) ---
+prometheus-fastapi-instrumentator==7.0.0   # FastAPI / Starlette
+# django-prometheus==2.3.1                  # Django
+# prometheus-client==0.21.1                 # Flask / plain WSGI / custom
+
+# --- OpenTelemetry traces (distro pulls API/SDK + the CLI wrapper) ---
+opentelemetry-distro==0.50b0
+opentelemetry-exporter-otlp-proto-grpc==1.29.0
+opentelemetry-instrumentation-fastapi==0.50b0   # swap for your framework's instrumentation
+
+# --- Error tracking -> GlitchTip (Sentry-compatible; optional) ---
+sentry-sdk[fastapi]>=2.66.1,<3   # extra: fastapi / django / flask / celery
+
+# --- Continuous profiling -> Pyroscope (optional) ---
+pyroscope-io>=2.0.1

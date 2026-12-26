@@ -6,4 +6,5 @@ progress log. Re-read it whenever context is missing, and update its progress ta
 - One branch per phase (`phase/N-name`), merged into `main` with `--no-ff`.
 - Only the worker touches the Docker socket. The API enqueues jobs; it never calls Docker.
 - UI components come from Nuxt UI v4 only.
-- `../logging` is a local clone of the observability repo. Integrate with it, never edit it from here.
+- The observability stack is in `observability/`; `make observability` checks it. `../logging` is the old separate
+  repository it came from: never edit that from here.

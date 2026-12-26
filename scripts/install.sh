@@ -5,8 +5,9 @@
 #   sudo ./scripts/install.sh                  # from a checkout
 #
 # Settings (environment): AUTODEPLOY_HOME=/opt/autodeploy, AUTODEPLOY_REPO=<git url>,
-#   PROFILE=minimal|standard|full, OBSERVABILITY_SRC=<checkout of the observability repository>,
-#   GRAFANA_DOMAIN=<hostname>, AUTODEPLOY_REF=main, HTTP_PORT=80, HTTPS_PORT=443
+#   PROFILE=minimal|standard|full, OBSERVABILITY=true|false, GRAFANA_DOMAIN=<hostname>,
+#   GLITCHTIP_HOST=<hostname>, AUTODEPLOY_REF=main, HTTP_PORT=80, HTTPS_PORT=443
+# They count on the first run. Later, edit platform.env and run this again.
 set -euo pipefail
 
 HOME_DIR=${AUTODEPLOY_HOME:-/opt/autodeploy}
@@ -16,6 +17,8 @@ say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 random() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+
+memory_mb() { awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo; }
 
 check_system() {
   [[ $EUID -eq 0 ]] || die "run as root (sudo)"
@@ -28,7 +31,7 @@ check_system() {
   esac
   case $(uname -m) in x86_64 | aarch64) ;; *) die "unsupported CPU $(uname -m)" ;; esac
   local memory disk
-  memory=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+  memory=$(memory_mb)
   disk=$(df -Pm / | awk 'NR == 2 {print $4}')
   ((memory >= 900)) || die "needs 1 GB of memory, found ${memory} MB"
   ((disk >= 10000)) || die "needs 10 GB of free disk, found $((disk / 1024)) GB"
@@ -68,7 +71,18 @@ fetch_source() {
 # Add a setting only when it is missing, so an upgrade can introduce new ones and never changes old ones.
 setting() { grep -q "^$1=" "$ENV_FILE" || printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"; }
 
+# Metrics, traces and log history take about 1.1 GB, so small servers do without them. So do servers that
+# were installed without them: an upgrade must not use up their memory.
+default_observability() {
+  if [[ ${PROFILE:-standard} == full ]] || { ((new)) && [[ ${PROFILE:-standard} == standard ]] && (($(memory_mb) >= 3500)); }; then
+    echo true
+  else
+    echo false
+  fi
+}
+
 write_settings() {
+  local new=0 profiles=services
   mkdir -p "$HOME_DIR"
   chmod 700 "$HOME_DIR"
   if [[ ! -f $ENV_FILE ]]; then
@@ -76,6 +90,7 @@ write_settings() {
       die "found data of an earlier installation but no $ENV_FILE. Restore that file: a new one could not decrypt the data"
     fi
     say "Generating secrets in $ENV_FILE"
+    new=1
     (umask 077 && echo "# Holds the encryption key. Keep a copy outside this server." > "$ENV_FILE")
   fi
   setting AUTODEPLOY_HOME "$HOME_DIR"
@@ -87,21 +102,24 @@ write_settings() {
   setting POSTGRES_PASSWORD "$(random 24)"
   setting REDIS_PASSWORD "$(random 24)"
   setting RABBITMQ_PASSWORD "$(random 24)"
-  # minimal: the platform only. standard: also shared Postgres, Redis and RabbitMQ.
-  setting COMPOSE_PROFILES "$([[ ${PROFILE:-standard} == minimal ]] || echo services)"
+  # minimal: the platform only. standard: also shared Postgres, Redis and RabbitMQ. full: also GlitchTip.
+  case ${PROFILE:-standard} in
+    minimal) profiles="" ;;
+    standard) ;;
+    full) profiles=services,glitchtip ;;
+    *) die "PROFILE is minimal, standard or full" ;;
+  esac
+  setting COMPOSE_PROFILES "$profiles"
   setting SETUP_TOKEN "$(random 16)"
-  [[ ${PROFILE:-standard} != minimal && -n ${OBSERVABILITY_SRC:-} ]] || return 0
-  [[ -f $OBSERVABILITY_SRC/.build/docker-compose.yml ]] || die "OBSERVABILITY_SRC is not a checkout of the observability repository"
-  setting OBSERVABILITY true
-  setting OBSERVABILITY_SRC "$(cd "$OBSERVABILITY_SRC" && pwd)"
+  setting OBSERVABILITY "${OBSERVABILITY:-$(default_observability)}"
+  # Also when it is off, so that turning it on later is one edit.
   setting GRAFANA_DOMAIN "${GRAFANA_DOMAIN:-}"
-  setting GRAFANA_ROOT_URL "${GRAFANA_DOMAIN:+https://}${GRAFANA_DOMAIN:-http://localhost:3003}"
   setting GRAFANA_ADMIN_PASSWORD "$(random 16)"
-  setting GLITCHTIP_DOMAIN "http://localhost:3004"
+  setting GLITCHTIP_HOST "${GLITCHTIP_HOST:-}"
   setting GLITCHTIP_DB_PASSWORD "$(random 24)"
   setting GLITCHTIP_SECRET_KEY "$(random 32)"
-  setting TELEGRAM_BOT_TOKEN unset  # required by the compose file even when the bot does not run
-  setting TELEGRAM_WEBHOOK_SECRET "$(random 24)"
+  setting GLITCHTIP_ADMIN_EMAIL admin@example.com
+  setting GLITCHTIP_ADMIN_PASSWORD "$(random 16)"
 }
 
 check_ports() {
@@ -118,12 +136,10 @@ start() {
   compose up -d --wait --wait-timeout 180 --remove-orphans
   if grep -q '^OBSERVABILITY=true' "$ENV_FILE"; then
     say "Starting the observability stack"
-    local services=()
-    [[ ${PROFILE:-} != full ]] || services=(all)
-    AUTODEPLOY_ENV=$ENV_FILE "$SOURCE/scripts/observability.sh" up "${services[@]}" ||
+    AUTODEPLOY_ENV=$ENV_FILE "$SOURCE/scripts/observability.sh" up ||
       warn "the observability stack did not start; the platform works without it"
-  elif [[ ${PROFILE:-standard} != minimal ]]; then
-    warn "no metrics, traces or log history: set OBSERVABILITY_SRC and run this again to add them"
+  else
+    say "No metrics, traces or log history. To add them (1.1 GB of memory): OBSERVABILITY=true in $ENV_FILE, then run this again"
   fi
 }
 

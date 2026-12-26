@@ -16,7 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -S warning -s bash scripts/*.sh
+      - run: shellcheck -S warning -s bash scripts/*.sh observability/*.sh
+      - run: make observability
   web:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,40 @@
+# Mostly receives metrics: Alloy pushes those of applications and containers, Tempo those made from spans.
+# It scrapes only the stack itself. Retention is set in docker-compose.yml.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+storage:
+  tsdb:
+    # Pushed samples often arrive slightly out of order; the window keeps them.
+    out_of_order_time_window: 30m
+
+# For the Stack Health dashboard and the "target down" alert.
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+
+  - job_name: tempo
+    static_configs:
+      - targets: ["tempo:3200"]
+
+  - job_name: alloy
+    static_configs:
+      - targets: ["alloy-ui:12345"]
+
+  - job_name: grafana
+    static_configs:
+      - targets: ["grafana:3000"]
+
+  - job_name: pyroscope
+    static_configs:
+      - targets: ["pyroscope:4040"]
+
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
