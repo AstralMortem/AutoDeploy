@@ -1,0 +1,108 @@
+# The platform. Started by scripts/install.sh with --env-file <home>/platform.env.
+name: autodeploy
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-app: &app
+  restart: unless-stopped
+  logging: *logging
+  environment: &app-env
+    DATABASE_URL: postgresql+asyncpg://autodeploy:${PLATFORM_DB_PASSWORD:?}@platform-db:5432/autodeploy
+    SECRET_KEY: ${SECRET_KEY:?}
+
+services:
+  traefik:
+    image: traefik:v3.8
+    container_name: ad-traefik
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      - --ping=true
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - traefik-dynamic:/etc/traefik/dynamic:ro
+      - acme:/acme
+    healthcheck:
+      test: [CMD, traefik, healthcheck, --ping]
+      interval: 15s
+    mem_limit: 256m
+    security_opt: [no-new-privileges:true]
+    networks: [edge]
+
+  platform-db:
+    image: postgres:18-alpine
+    container_name: ad-platform-db
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: autodeploy
+      POSTGRES_PASSWORD: ${PLATFORM_DB_PASSWORD:?}
+    volumes: [platform-db:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -qh 127.0.0.1 -U autodeploy]
+      interval: 5s
+      retries: 20
+    mem_limit: 256m
+    networks: [control]
+
+  migrate:
+    <<: *app
+    image: autodeploy/api:${AUTODEPLOY_VERSION:-local}
+    build: { context: ., target: api }
+    restart: "no"
+    command: [alembic, upgrade, head]
+    depends_on:
+      platform-db: { condition: service_healthy }
+    networks: [control]
+
+  api:
+    <<: *app
+    image: autodeploy/api:${AUTODEPLOY_VERSION:-local}
+    container_name: ad-api
+    environment:
+      <<: *app-env
+      SETUP_TOKEN: ${SETUP_TOKEN:?}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      start_period: 20s
+    mem_limit: 384m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [control, edge]
+
+  worker:
+    <<: *app
+    image: autodeploy/worker:${AUTODEPLOY_VERSION:-local}
+    build: { context: ., target: worker }
+    container_name: ad-worker
+    # Finish the current step; interrupted jobs are requeued on start.
+    stop_grace_period: 20s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    volumes:
+      - traefik-dynamic:/etc/traefik/dynamic
+    mem_limit: 512m
+    networks: [control, edge]
+
+volumes:
+  platform-db:
+  traefik-dynamic:
+  acme:
+
+networks:
+  control: { name: ad-control, internal: true }
+  edge: { name: ad-edge }

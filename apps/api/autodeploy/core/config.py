@@ -1,0 +1,24 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Config(BaseSettings):
+    """Process configuration. Everything an administrator edits in the UI lives in the database instead."""
+
+    model_config = SettingsConfigDict(env_file=None)
+
+    database_url: str
+    # Comma-separated Fernet keys: the first encrypts, all of them decrypt.
+    secret_key: str
+    # One-time token that authorises creating the first administrator.
+    setup_token: str = ""
+    web_dir: Path = Path("/app/web")
+    traefik_dir: Path = Path("/etc/traefik/dynamic")
+    log_level: str = "INFO"
+
+
+@lru_cache
+def get_config() -> Config:
+    return Config()
