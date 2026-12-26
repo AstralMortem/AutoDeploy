@@ -41,3 +41,17 @@ class IssueLevel(StrEnum):
     WARNING = "warning"
     INFO = "info"
     DEBUG = "debug"
+
+
+class Severity(StrEnum):
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class RuleStatus(StrEnum):
+    OFF = "off"
+    UNKNOWN = "unknown"  # not checked yet
+    OK = "ok"
+    PENDING = "pending"  # over the limit, but not for long enough
+    FIRING = "firing"
+    FAILED = "failed"  # the query does not work

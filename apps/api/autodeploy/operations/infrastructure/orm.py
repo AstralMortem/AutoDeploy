@@ -23,6 +23,7 @@ class EventORM(EntityORM):
     link: Mapped[str | None] = mapped_column(String(200))  # path in the panel
     key: Mapped[str | None] = mapped_column(String(200))
     resolved_at: Mapped[datetime | None]
+    notified_at: Mapped[datetime | None]
 
 
 class AuditEntryORM(EntityORM):

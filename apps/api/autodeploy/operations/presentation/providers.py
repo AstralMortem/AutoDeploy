@@ -11,11 +11,13 @@ from autodeploy.operations.core.application.handlers.history import (
     ListEventsQueryHandler,
 )
 from autodeploy.operations.core.application.handlers.notifications import (
-    HasNotificationsQueryHandler,
-    RemoveNotificationsCommandHandler,
-    SaveNotificationsCommandHandler,
-    SendTestNotificationCommandHandler,
+    DeleteChannelCommandHandler,
+    GetAlertSettingsQueryHandler,
+    SaveAlertPolicyCommandHandler,
+    SaveChannelCommandHandler,
+    TestChannelCommandHandler,
 )
+from autodeploy.operations.infrastructure.notifier import HttpNotifier
 from autodeploy.shared.infrastructure.crypto import get_cipher
 from autodeploy.shared.presentation.http.wiring import provide
 from autodeploy.unit_of_work import SAUnitOfWork
@@ -32,16 +34,19 @@ StartBackup = Annotated[StartBackupCommandHandler, provide(lambda: StartBackupCo
 RequestRestore = Annotated[
     RequestRestoreCommandHandler, provide(lambda: RequestRestoreCommandHandler(SAUnitOfWork()))
 ]
-HasNotifications = Annotated[
-    HasNotificationsQueryHandler, provide(lambda: HasNotificationsQueryHandler(SAUnitOfWork()))
+GetAlertSettings = Annotated[
+    GetAlertSettingsQueryHandler, provide(lambda: GetAlertSettingsQueryHandler(SAUnitOfWork()))
 ]
-SaveNotifications = Annotated[
-    SaveNotificationsCommandHandler,
-    provide(lambda: SaveNotificationsCommandHandler(SAUnitOfWork(), get_cipher())),
+SaveAlertPolicy = Annotated[
+    SaveAlertPolicyCommandHandler, provide(lambda: SaveAlertPolicyCommandHandler(SAUnitOfWork()))
 ]
-RemoveNotifications = Annotated[
-    RemoveNotificationsCommandHandler, provide(lambda: RemoveNotificationsCommandHandler(SAUnitOfWork()))
+SaveChannel = Annotated[
+    SaveChannelCommandHandler, provide(lambda: SaveChannelCommandHandler(SAUnitOfWork(), get_cipher()))
 ]
-SendTestNotification = Annotated[
-    SendTestNotificationCommandHandler, provide(lambda: SendTestNotificationCommandHandler(SAUnitOfWork()))
+DeleteChannel = Annotated[
+    DeleteChannelCommandHandler, provide(lambda: DeleteChannelCommandHandler(SAUnitOfWork()))
+]
+TestChannel = Annotated[
+    TestChannelCommandHandler,
+    provide(lambda: TestChannelCommandHandler(SAUnitOfWork(), HttpNotifier(), get_cipher())),
 ]

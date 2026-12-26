@@ -4,17 +4,24 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from autodeploy.observability.core.application.commands import CreateDashboardCommand, UpdateDashboardCommand
+from autodeploy.observability.core.application.commands import (
+    CreateDashboardCommand,
+    SaveAlertRuleCommand,
+    UpdateDashboardCommand,
+)
 from autodeploy.observability.core.application.queries import IssueDetailsDTO
+from autodeploy.observability.core.domain.alerts import RuleContent as DomainRuleContent
 from autodeploy.observability.core.domain.enums import (
     DataSource,
     IssueLevel,
     IssueStatus,
     PanelKind,
+    RuleStatus,
+    Severity,
     Unit,
     VariableKind,
 )
-from autodeploy.observability.core.domain.ids import DashboardID
+from autodeploy.observability.core.domain.ids import AlertRuleID, DashboardID
 from autodeploy.observability.core.domain.value_objects import DashboardContent as DomainContent
 from autodeploy.observability.core.domain.value_objects import DashboardVariable as DomainVariable
 from autodeploy.observability.core.domain.value_objects import Panel as DomainPanel
@@ -180,3 +187,50 @@ class ErrorSetup(Response):
 
 class IssueStatusIn(BaseModel):
     status: IssueStatus
+
+
+class RuleContent(Response):
+    expression: str = Field(min_length=1, max_length=4000)
+    threshold: float = Field(allow_inf_nan=False)
+    source: DataSource = DataSource.PROMETHEUS
+    above: bool = True
+    minutes: int = Field(default=5, ge=0, le=1440)
+    severity: Severity = Severity.WARNING
+    unit: Unit = Unit.NUMBER
+    description: str = Field(default="", max_length=500)
+
+
+class AlertRuleIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    enabled: bool = True
+    content: RuleContent
+
+    def to_dto(self, id: UUID | None) -> SaveAlertRuleCommand:
+        return SaveAlertRuleCommand(
+            rule_id=AlertRuleID(id) if id else None,
+            name=self.name,
+            enabled=self.enabled,
+            content=DomainRuleContent.from_dict(self.content.model_dump()),
+        )
+
+
+class Breach(Response):
+    label: str
+    value: float
+    since: datetime
+    firing: bool
+
+
+class AlertRuleOut(Response):
+    id: UUID
+    name: str
+    enabled: bool
+    content: RuleContent
+    status: RuleStatus
+    error: str
+    breaches: list[Breach]
+
+
+class AlertRules(Response):
+    checked_at: datetime | None
+    rules: list[AlertRuleOut]

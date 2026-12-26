@@ -2,16 +2,21 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import case, delete, select
+from sqlalchemy import case, delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
+from autodeploy.observability.core.domain.alerts import AlertRule, RuleContent
 from autodeploy.observability.core.domain.entities import Dashboard, Issue
 from autodeploy.observability.core.domain.enums import IssueLevel, IssueStatus
-from autodeploy.observability.core.domain.ids import DashboardID, IssueID
+from autodeploy.observability.core.domain.ids import AlertRuleID, DashboardID, IssueID
 from autodeploy.observability.core.domain.reports import ErrorReport
-from autodeploy.observability.core.domain.repository import IDashboardRepository, IIssueRepository
+from autodeploy.observability.core.domain.repository import (
+    IAlertRuleRepository,
+    IDashboardRepository,
+    IIssueRepository,
+)
 from autodeploy.observability.core.domain.value_objects import DashboardContent
-from autodeploy.observability.infrastructure.orm import DashboardORM, IssueEventORM, IssueORM
+from autodeploy.observability.infrastructure.orm import AlertRuleORM, DashboardORM, IssueEventORM, IssueORM
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.shared.infrastructure.db.repository import BaseSARepository
 
@@ -39,6 +44,28 @@ class SADashboardRepository(BaseSARepository[Dashboard, DashboardORM, DashboardI
 
     async def list_all(self) -> list[Dashboard]:
         return await self._all(select(DashboardORM).order_by(DashboardORM.name))
+
+
+class SAAlertRuleRepository(BaseSARepository[AlertRule, AlertRuleORM, AlertRuleID], IAlertRuleRepository):
+    orm_model = AlertRuleORM
+
+    def map_to_entity(self, model: AlertRuleORM) -> AlertRule:
+        return AlertRule(
+            id=AlertRuleID(model.id),
+            name=model.name,
+            enabled=model.enabled,
+            content=RuleContent.from_dict(model.content),
+            created_at=model.created_at,
+        )
+
+    def update_model(self, model: AlertRuleORM, entity: AlertRule) -> None:
+        model.name = entity.name
+        model.enabled = entity.enabled
+        model.content = entity.content.to_dict()
+        model.created_at = entity.created_at
+
+    async def list_all(self) -> list[AlertRule]:
+        return await self._all(select(AlertRuleORM).order_by(AlertRuleORM.name))
 
 
 class SAIssueRepository(BaseSARepository[Issue, IssueORM, IssueID], IIssueRepository):
@@ -72,6 +99,7 @@ class SAIssueRepository(BaseSARepository[Issue, IssueORM, IssueID], IIssueReposi
         reopened = case(
             (IssueORM.status == IssueStatus.RESOLVED.value, IssueStatus.OPEN.value), else_=IssueORM.status
         )
+        announced = case((IssueORM.status == IssueStatus.RESOLVED.value, False), else_=IssueORM.announced)
         query = (
             insert(IssueORM)
             .values(
@@ -79,12 +107,13 @@ class SAIssueRepository(BaseSARepository[Issue, IssueORM, IssueID], IIssueReposi
                 fingerprint=report.fingerprint,
                 status=IssueStatus.OPEN.value,
                 count=1,
+                announced=False,
                 created_at=now,
                 **newest,
             )
             .on_conflict_do_update(
                 index_elements=["application_id", "fingerprint"],
-                set_={**newest, "count": IssueORM.count + 1, "status": reopened},
+                set_={**newest, "count": IssueORM.count + 1, "status": reopened, "announced": announced},
             )
             .returning(IssueORM.id, IssueORM.count)
         )
@@ -120,6 +149,11 @@ class SAIssueRepository(BaseSARepository[Issue, IssueORM, IssueID], IIssueReposi
         query = select(IssueEventORM).where(IssueEventORM.issue_id == id.value)
         found = await self._session.scalars(query.order_by(IssueEventORM.id.desc()))
         return [(event.created_at, event.content) for event in found]
+
+    async def take_unannounced(self) -> list[Issue]:
+        query = update(IssueORM).where(~IssueORM.announced).values(announced=True).returning(IssueORM)
+        found = [self.map_to_entity(model) for model in await self._session.scalars(query)]
+        return [issue for issue in found if issue.status is IssueStatus.OPEN]
 
     async def purge(self, before: datetime) -> None:
         await self._session.execute(delete(IssueORM).where(IssueORM.last_seen < before))

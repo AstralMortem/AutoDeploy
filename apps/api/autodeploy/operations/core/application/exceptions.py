@@ -1,6 +1,6 @@
 from enum import StrEnum, auto
 
-from autodeploy.shared.core.application.exceptions import ApplicationError, Conflict, NotFound
+from autodeploy.shared.core.application.exceptions import ApplicationError, NotFound, UpstreamFailed
 
 
 class OperationsErrorCode(StrEnum):
@@ -8,7 +8,9 @@ class OperationsErrorCode(StrEnum):
     NOT_RESTORABLE = auto()
     BACKUP_FAILED = auto()
     RESTORE_FAILED = auto()
-    NOTIFICATIONS_NOT_SET = auto()
+    CHANNEL_NOT_FOUND = auto()
+    CHANNEL_NEEDS_SECRET = auto()
+    NOTIFICATION_FAILED = auto()
 
 
 class BackupNotFound(NotFound):
@@ -27,5 +29,13 @@ class RestoreFailed(ApplicationError):
     code: StrEnum = OperationsErrorCode.RESTORE_FAILED
 
 
-class NotificationsNotSet(Conflict):
-    code: StrEnum = OperationsErrorCode.NOTIFICATIONS_NOT_SET
+class ChannelNotFound(NotFound):
+    code: StrEnum = OperationsErrorCode.CHANNEL_NOT_FOUND
+
+
+class ChannelNeedsSecret(ApplicationError):
+    code: StrEnum = OperationsErrorCode.CHANNEL_NEEDS_SECRET
+
+
+class NotificationFailed(UpstreamFailed):
+    code: StrEnum = OperationsErrorCode.NOTIFICATION_FAILED

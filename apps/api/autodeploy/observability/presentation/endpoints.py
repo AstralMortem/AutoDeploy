@@ -7,13 +7,18 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import TypeAdapter, ValidationError
 
 from autodeploy.identity.presentation.security import current_user, require_admin
-from autodeploy.observability.core.application.commands import DeleteDashboardCommand, SetIssueStatusCommand
+from autodeploy.observability.core.application.commands import (
+    DeleteAlertRuleCommand,
+    DeleteDashboardCommand,
+    SetIssueStatusCommand,
+)
 from autodeploy.observability.core.application.queries import (
     GetDashboardQuery,
     GetErrorSetupQuery,
     GetIssueQuery,
     GetMetricsQuery,
     GetTraceQuery,
+    ListAlertRulesQuery,
     ListDashboardsQuery,
     ListIssuesQuery,
     ListValuesQuery,
@@ -24,9 +29,11 @@ from autodeploy.observability.core.application.queries import (
     SearchTracesQuery,
 )
 from autodeploy.observability.core.domain.enums import IssueStatus
-from autodeploy.observability.core.domain.ids import DashboardID, IssueID
+from autodeploy.observability.core.domain.ids import AlertRuleID, DashboardID, IssueID
 from autodeploy.observability.presentation import providers
 from autodeploy.observability.presentation.schemas import (
+    AlertRuleIn,
+    AlertRules,
     DashboardIn,
     DashboardOut,
     DashboardSummary,
@@ -72,7 +79,7 @@ _admin = [Depends(require_admin)]
 @router.get("/observability")
 async def status() -> Status:
     config = get_config()
-    url = f"https://{config.grafana_domain}" if config.observability and config.grafana_domain else None
+    url = f"https://{config.grafana_host}" if config.observability and config.grafana_host else None
     return Status(enabled=config.observability, grafana_url=url)
 
 
@@ -210,3 +217,23 @@ async def set_error_status(issue_id: UUID, body: IssueStatusIn, handler: provide
 @router.get("/applications/{application_id}/errors/setup")
 async def error_setup(application_id: UUID, handler: providers.GetErrorSetup) -> ErrorSetup:
     return ErrorSetup.from_dto(await handler.handle(GetErrorSetupQuery(ApplicationID(application_id))))
+
+
+@router.get("/alerts/rules")
+async def list_alert_rules(handler: providers.ListAlertRules) -> AlertRules:
+    return AlertRules.from_dto(await handler.handle(ListAlertRulesQuery()))
+
+
+@router.post("/alerts/rules", status_code=204, dependencies=_admin)
+async def create_alert_rule(body: AlertRuleIn, handler: providers.SaveAlertRule) -> None:
+    await handler.handle(body.to_dto(None))
+
+
+@router.put("/alerts/rules/{rule_id}", status_code=204, dependencies=_admin)
+async def update_alert_rule(rule_id: UUID, body: AlertRuleIn, handler: providers.SaveAlertRule) -> None:
+    await handler.handle(body.to_dto(rule_id))
+
+
+@router.delete("/alerts/rules/{rule_id}", status_code=204, dependencies=_admin)
+async def delete_alert_rule(rule_id: UUID, handler: providers.DeleteAlertRule) -> None:
+    await handler.handle(DeleteAlertRuleCommand(AlertRuleID(rule_id)))

@@ -2,8 +2,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from autodeploy.observability.core.domain.alerts import RuleContent
 from autodeploy.observability.core.domain.enums import IssueStatus
-from autodeploy.observability.core.domain.ids import DashboardID, IssueID
+from autodeploy.observability.core.domain.ids import AlertRuleID, DashboardID, IssueID
 from autodeploy.observability.core.domain.value_objects import DashboardContent
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.shared.core.application.commands import Command
@@ -43,4 +44,27 @@ class SetIssueStatusCommand(Command):
 
 @dataclass(slots=True, frozen=True)
 class PurgeIssuesCommand(Command):
+    pass
+
+
+@dataclass(slots=True, frozen=True)
+class AnnounceIssuesCommand(Command):
+    pass
+
+
+@dataclass(slots=True, frozen=True)
+class SaveAlertRuleCommand(Command):
+    rule_id: AlertRuleID | None  # None: a new one
+    name: str
+    enabled: bool
+    content: RuleContent
+
+
+@dataclass(slots=True, frozen=True)
+class DeleteAlertRuleCommand(Command):
+    rule_id: AlertRuleID
+
+
+@dataclass(slots=True, frozen=True)
+class CheckAlertRulesCommand(Command):
     pass

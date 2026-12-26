@@ -113,6 +113,7 @@ write_settings() {
   setting SETUP_TOKEN "$(random 16)"
   setting OBSERVABILITY "${OBSERVABILITY:-$(default_observability)}"
   # Also when it is off, so that turning it on later is one edit.
+  setting GRAFANA "${GRAFANA:-true}"
   setting GRAFANA_DOMAIN "${GRAFANA_DOMAIN:-}"
   setting GRAFANA_ADMIN_PASSWORD "$(random 16)"
   setting GLITCHTIP_HOST "${GLITCHTIP_HOST:-}"

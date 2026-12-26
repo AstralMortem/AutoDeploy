@@ -32,6 +32,8 @@ class Config(BaseSettings):
     build_timeout_minutes: int = 30
     # The observability stack runs next to the platform (scripts/observability.sh).
     observability: bool = False
+    # False: the panel's own dashboards and alerts are enough.
+    grafana: bool = True
     # Hostnames; empty: not public.
     grafana_domain: str = ""
     glitchtip_host: str = ""
@@ -39,6 +41,10 @@ class Config(BaseSettings):
     # Name of the worker's own container; empty when it runs directly on the host (tests, development).
     worker_container: str = ""
     log_level: str = "INFO"
+
+    @property
+    def grafana_host(self) -> str:
+        return self.grafana_domain if self.grafana else ""
 
 
 @lru_cache

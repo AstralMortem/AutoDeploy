@@ -24,7 +24,7 @@ class GetBackupStatusQuery(Query):
 
 
 @dataclass(slots=True, frozen=True)
-class HasNotificationsQuery(Query):
+class GetAlertSettingsQuery(Query):
     pass
 
 

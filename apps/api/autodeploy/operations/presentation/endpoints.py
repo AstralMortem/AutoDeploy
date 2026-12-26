@@ -1,26 +1,30 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
 from autodeploy.identity.presentation.security import current_user, require_admin
 from autodeploy.operations.core.application.commands import (
-    RemoveNotificationsCommand,
-    SendTestNotificationCommand,
+    DeleteChannelCommand,
     StartBackupCommand,
+    TestChannelCommand,
 )
 from autodeploy.operations.core.application.queries import (
+    GetAlertSettingsQuery,
     GetBackupStatusQuery,
-    HasNotificationsQuery,
     ListAuditQuery,
     ListEventsQuery,
 )
+from autodeploy.operations.core.domain.ids import ChannelID
 from autodeploy.operations.presentation import providers
 from autodeploy.operations.presentation.schemas import (
+    AlertPolicy,
+    AlertSettings,
     AuditOut,
     BackupSettings,
     BackupStatus,
+    ChannelIn,
     EventOut,
-    NotificationsIn,
     RestoreIn,
 )
 
@@ -63,21 +67,31 @@ async def restore(name: str, body: RestoreIn, handler: providers.RequestRestore)
     await handler.handle(body.to_dto(name))
 
 
-@admin.get("/settings/notifications")
-async def notification_status(handler: providers.HasNotifications) -> dict[str, bool]:
-    return {"configured": await handler.handle(HasNotificationsQuery())}
+@admin.get("/settings/alerting")
+async def get_alert_settings(handler: providers.GetAlertSettings) -> AlertSettings:
+    return AlertSettings.model_validate(await handler.handle(GetAlertSettingsQuery()))
 
 
-@admin.put("/settings/notifications", status_code=204)
-async def save_notifications(body: NotificationsIn, handler: providers.SaveNotifications) -> None:
+@admin.put("/settings/alerting", status_code=204)
+async def save_alert_policy(body: AlertPolicy, handler: providers.SaveAlertPolicy) -> None:
     await handler.handle(body.to_dto())
 
 
-@admin.delete("/settings/notifications", status_code=204)
-async def remove_notifications(handler: providers.RemoveNotifications) -> None:
-    await handler.handle(RemoveNotificationsCommand())
+@admin.post("/settings/alerting/channels", status_code=204)
+async def add_channel(body: ChannelIn, handler: providers.SaveChannel) -> None:
+    await handler.handle(body.to_dto(None))
 
 
-@admin.post("/settings/notifications/test", status_code=202)
-async def test_notifications(handler: providers.SendTestNotification) -> None:
-    await handler.handle(SendTestNotificationCommand())
+@admin.put("/settings/alerting/channels/{channel_id}", status_code=204)
+async def change_channel(channel_id: UUID, body: ChannelIn, handler: providers.SaveChannel) -> None:
+    await handler.handle(body.to_dto(channel_id))
+
+
+@admin.delete("/settings/alerting/channels/{channel_id}", status_code=204)
+async def delete_channel(channel_id: UUID, handler: providers.DeleteChannel) -> None:
+    await handler.handle(DeleteChannelCommand(ChannelID(channel_id)))
+
+
+@admin.post("/settings/alerting/channels/{channel_id}/test", status_code=204)
+async def test_channel(channel_id: UUID, handler: providers.TestChannel) -> None:
+    await handler.handle(TestChannelCommand(ChannelID(channel_id)))

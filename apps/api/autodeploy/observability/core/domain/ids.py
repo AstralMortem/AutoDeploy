@@ -9,5 +9,10 @@ class DashboardID(UuidVO):
 
 
 @dataclass(slots=True, frozen=True)
+class AlertRuleID(UuidVO):
+    pass
+
+
+@dataclass(slots=True, frozen=True)
 class IssueID(UuidVO):
     pass

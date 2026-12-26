@@ -10,6 +10,8 @@ class ObservabilityErrorCode(StrEnum):
     DASHBOARD_NOT_FOUND = auto()
     DASHBOARD_NAME_TAKEN = auto()
     DASHBOARD_IS_BUILT_IN = auto()
+    ALERT_RULE_NOT_FOUND = auto()
+    ALERT_RULE_NAME_TAKEN = auto()
     ISSUE_NOT_FOUND = auto()
     WRONG_ERROR_KEY = auto()
     INVALID_ENVELOPE = auto()
@@ -39,6 +41,14 @@ class DashboardNameTaken(Conflict):
 
 class DashboardIsBuiltIn(Conflict):
     code: StrEnum = ObservabilityErrorCode.DASHBOARD_IS_BUILT_IN
+
+
+class AlertRuleNotFound(NotFound):
+    code: StrEnum = ObservabilityErrorCode.ALERT_RULE_NOT_FOUND
+
+
+class AlertRuleNameTaken(Conflict):
+    code: StrEnum = ObservabilityErrorCode.ALERT_RULE_NAME_TAKEN
 
 
 class IssueNotFound(NotFound):

@@ -28,8 +28,9 @@ scrape_configs:
       - targets: ["alloy-ui:12345"]
 
   - job_name: grafana
-    static_configs:
-      - targets: ["grafana:3000"]
+    # By DNS, so that a server without Grafana has no target that is always down.
+    dns_sd_configs:
+      - { names: [grafana], type: A, port: 3000 }
 
   - job_name: pyroscope
     static_configs:

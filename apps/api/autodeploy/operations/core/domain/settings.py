@@ -1,14 +1,43 @@
 from dataclasses import dataclass, field
 from datetime import datetime
+from uuid import UUID
 
+from autodeploy.operations.core.domain.enums import ChannelKind, EventLevel
 from autodeploy.shared.core.domain.settings import SettingsDocument
 
 
 @dataclass(slots=True, frozen=True)
-class Notifications(SettingsDocument):
-    KEY = "notifications"
+class Channel:
+    """Where notifications go."""
 
-    webhook_url: str = field(repr=False)  # encrypted: such URLs contain a token
+    id: UUID
+    name: str
+    kind: ChannelKind
+    secret: str = field(repr=False)  # encrypted: the URL of a webhook, or the token of a Telegram bot
+    chat_id: str = ""  # Telegram only
+    min_level: EventLevel = EventLevel.INFO
+
+
+@dataclass(slots=True, frozen=True)
+class AlertSettings(SettingsDocument):
+    """Applies to every alert, whatever raised it."""
+
+    KEY = "alerting"
+
+    channels: list[Channel] = field(default_factory=list)
+    paused_until: datetime | None = None
+    remind_hours: int = 0  # 0: say it once
+    send_resolved: bool = True
+    new_errors: bool = True
+    disk_percent: int = 85
+
+    def channel(self, id: UUID) -> Channel | None:
+        return next((channel for channel in self.channels if channel.id == id), None)
+
+    def receivers(self, level: EventLevel, now: datetime) -> list[Channel]:
+        if self.paused_until and now < self.paused_until:
+            return []
+        return [channel for channel in self.channels if level.rank >= channel.min_level.rank]
 
 
 @dataclass(slots=True, frozen=True)

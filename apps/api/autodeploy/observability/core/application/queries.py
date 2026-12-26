@@ -4,8 +4,9 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from autodeploy.observability.core.domain.alerts import Breach, RuleContent
 from autodeploy.observability.core.domain.entities import Dashboard, Issue
-from autodeploy.observability.core.domain.enums import IssueLevel, IssueStatus
+from autodeploy.observability.core.domain.enums import IssueLevel, IssueStatus, RuleStatus
 from autodeploy.observability.core.domain.ids import DashboardID, IssueID
 from autodeploy.observability.core.domain.value_objects import DashboardContent, DashboardVariable, Panel
 from autodeploy.projects.core.domain.entities import Application
@@ -212,3 +213,25 @@ class IssueDetailsDTO(QueryResultDTO):
 class ErrorSetupDTO(QueryResultDTO):
     dsn: str  # for code that runs on this server
     public_dsn: str | None  # for code in browsers; needs a domain for the panel
+
+
+@dataclass(slots=True, frozen=True)
+class ListAlertRulesQuery(Query):
+    pass
+
+
+@dataclass(slots=True, frozen=True)
+class AlertRuleDTO(QueryResultDTO):
+    id: UUID
+    name: str
+    enabled: bool
+    content: RuleContent
+    status: RuleStatus
+    error: str
+    breaches: list[Breach]
+
+
+@dataclass(slots=True, frozen=True)
+class AlertRulesDTO(QueryResultDTO):
+    checked_at: datetime | None
+    rules: list[AlertRuleDTO]

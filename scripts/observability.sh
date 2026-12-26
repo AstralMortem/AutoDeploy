@@ -25,6 +25,11 @@ case ${1:-} in
       sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)
     COMPOSE_PROFILES=$(value COMPOSE_PROFILES)
     [[ ! $(value TELEGRAM_BOT_TOKEN) =~ ^[0-9]+: ]] || COMPOSE_PROFILES+=,telegram
+    if [[ $(value GRAFANA) == false ]]; then
+      COMPOSE_PROFILES='*' stack rm --stop --force grafana  # its data stays
+    else
+      COMPOSE_PROFILES+=,grafana
+    fi
     export CONFIG_HASH COMPOSE_PROFILES
     stack up -d --wait --wait-timeout 180 "$@" ;;
   down) shift; COMPOSE_PROFILES='*' stack down "$@" ;;

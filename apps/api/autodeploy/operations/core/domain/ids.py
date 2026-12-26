@@ -9,5 +9,10 @@ class EventID(UuidVO):
 
 
 @dataclass(slots=True, frozen=True)
+class ChannelID(UuidVO):
+    pass
+
+
+@dataclass(slots=True, frozen=True)
 class AuditEntryID(UuidVO):
     pass

@@ -11,17 +11,24 @@ from autodeploy.observability.core.application.queries import (
     TraceDTO,
     Values,
 )
-from autodeploy.observability.core.domain.repository import IDashboardRepository, IIssueRepository
+from autodeploy.observability.core.domain.repository import (
+    IAlertRuleRepository,
+    IDashboardRepository,
+    IIssueRepository,
+)
 from autodeploy.observability.core.domain.value_objects import DashboardVariable, Panel
+from autodeploy.operations.core.application.ports import IEventsUnitOfWork
 from autodeploy.projects.core.application.ports import IApplicationsUnitOfWork
 from autodeploy.projects.core.domain.entities import Application
 
 
-class IObservabilityUnitOfWork(IApplicationsUnitOfWork, Protocol):
+class IObservabilityUnitOfWork(IApplicationsUnitOfWork, IEventsUnitOfWork, Protocol):
     @property
     def deployments(self) -> IDeploymentRepository: ...
     @property
     def dashboards(self) -> IDashboardRepository: ...
+    @property
+    def alert_rules(self) -> IAlertRuleRepository: ...
     @property
     def issues(self) -> IIssueRepository: ...
 
