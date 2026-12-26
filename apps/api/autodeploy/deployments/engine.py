@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
@@ -17,6 +18,7 @@ from autodeploy.deployments.models import IN_PROGRESS, Deployment
 from autodeploy.infrastructure.containers import APP_LABEL, attach_platform, container_spec
 from autodeploy.infrastructure.docker import DockerEngine, get_docker
 from autodeploy.projects.schemas import AppConfig
+from autodeploy.resources.service import linked_variables
 
 log = structlog.get_logger("autodeploy.deployments")
 
@@ -52,6 +54,8 @@ async def run_deployment(ctx: JobContext) -> None:
     async with DeploymentLogger(deployment_id, set(variables.values())) as output:
         run = DeploymentRun(deployment, variables, output, get_docker())
         try:
+            async with session_scope() as session:
+                run.use_resources(await linked_variables(session, deployment.application_id))
             await run.execute()
         except asyncio.CancelledError:
             async with session_scope() as session:
@@ -89,6 +93,14 @@ class DeploymentRun:
         self.output = output
         self.docker = docker
         self.stopped: list[str] = []  # previous containers to start again if this deployment fails
+
+    def use_resources(self, provided: dict[str, str]) -> None:
+        """Resolved now, not from the snapshot: credentials may have been rotated since."""
+        for value in provided.values():
+            self.output.hide(value)
+            if password := urlsplit(value).password:
+                self.output.hide(password)
+        self.variables = {**provided, **self.variables}  # a variable the user set wins
 
     async def execute(self) -> None:
         image = await self._resolve_image()

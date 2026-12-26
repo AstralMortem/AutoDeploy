@@ -9,6 +9,7 @@ from autodeploy.core.errors import AppError, ConflictError, NotFoundError
 from autodeploy.core.jobs import enqueue
 from autodeploy.projects.models import Application, Environment, Project, Variable
 from autodeploy.projects.schemas import AppConfig, AppCreate, VariableIn, VariableOut
+from autodeploy.resources.models import Resource
 
 _ENV_LINE = re.compile(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*")
 
@@ -46,6 +47,8 @@ async def delete_environment(session: AsyncSession, environment: Environment) ->
     ).all()
     if names:
         raise ConflictError(f"Delete the applications in {environment.name} first: {', '.join(names)}")
+    if await session.scalar(select(Resource.id).where(Resource.environment_id == environment.id).limit(1)):
+        raise ConflictError(f"Delete the databases and queues in {environment.name} first")
     await session.delete(environment)
     await enqueue(session, "environment.cleanup", {"network": environment.network}, max_attempts=5)
 

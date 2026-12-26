@@ -1,4 +1,4 @@
-.PHONY: check test-db test format types migration web-check web-lint web-types
+.PHONY: check test-db test-services test format types migration web-check web-lint web-types
 TEST_DB := postgresql+asyncpg://postgres:test@127.0.0.1:55432/postgres
 KEY := AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
@@ -9,7 +9,15 @@ test-db: ## Throwaway Postgres for tests, kept in memory
 
 check: test format types ## Everything for the backend: make -j check
 
-test: test-db ## All backend tests, including those that need Docker
+test-services: ## Throwaway Redis and RabbitMQ
+	docker start ad-test-redis ad-test-rabbitmq 2>/dev/null || { \
+	  docker run -d --name ad-test-redis -p 127.0.0.1:56379:6379 redis:8-alpine sh -c \
+	    'echo "user default on >test ~* &* +@all" > /data/users.acl; chown redis /data/users.acl; exec docker-entrypoint.sh redis-server --aclfile /data/users.acl' && \
+	  docker run -d --name ad-test-rabbitmq -e RABBITMQ_DEFAULT_PASS=test -e RABBITMQ_DEFAULT_USER=admin \
+	    -p 127.0.0.1:55673:15672 -p 127.0.0.1:55672:5672 rabbitmq:4.3-management-alpine; }
+	until curl -sfu admin:test http://127.0.0.1:55673/api/health/checks/local-alarms >/dev/null; do sleep 1; done
+
+test: test-db test-services ## All backend tests, including those that need Docker
 	cd apps/api && uv run pytest -n 6 --dist worksteal
 
 format:

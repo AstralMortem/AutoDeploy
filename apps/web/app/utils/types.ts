@@ -91,3 +91,30 @@ export interface Deployment {
   finished_at: string | null
   application: { id: string, name: string, environment: EnvironmentRef }
 }
+
+export type ResourceKind = 'postgres' | 'redis' | 'rabbitmq'
+
+export interface Resource {
+  id: string
+  name: string
+  kind: ResourceKind
+  status: string
+  error: string | null
+  usage: { bytes?: number, connections?: number, service_bytes?: number, messages?: number }
+  created_at: string
+  environment: EnvironmentRef
+  links: { variable: string, application: { id: string, name: string } }[]
+}
+
+export interface ResourceLink {
+  id: string
+  resource_id: string
+  resource_name: string
+  kind: ResourceKind
+  status: string
+  variables: string[]
+}
+
+export interface ServicesStatus {
+  services: Record<ResourceKind, { installed: boolean, healthy: boolean, error: string | null }>
+}

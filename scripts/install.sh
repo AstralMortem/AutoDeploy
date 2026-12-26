@@ -5,7 +5,7 @@
 #   sudo ./scripts/install.sh                  # from a checkout
 #
 # Settings (environment): AUTODEPLOY_HOME=/opt/autodeploy, AUTODEPLOY_REPO=<git url>,
-#   AUTODEPLOY_REF=main, HTTP_PORT=80, HTTPS_PORT=443
+#   PROFILE=minimal|standard, AUTODEPLOY_REF=main, HTTP_PORT=80, HTTPS_PORT=443
 set -euo pipefail
 
 HOME_DIR=${AUTODEPLOY_HOME:-/opt/autodeploy}
@@ -83,6 +83,11 @@ write_settings() {
   setting HTTPS_PORT "${HTTPS_PORT:-443}"
   setting PLATFORM_DB_PASSWORD "$(random 24)"
   setting SECRET_KEY "$(head -c 32 /dev/urandom | base64 | tr '+/' '-_')"
+  setting POSTGRES_PASSWORD "$(random 24)"
+  setting REDIS_PASSWORD "$(random 24)"
+  setting RABBITMQ_PASSWORD "$(random 24)"
+  # minimal: the platform only. standard: also shared Postgres, Redis and RabbitMQ.
+  setting COMPOSE_PROFILES "$([[ ${PROFILE:-standard} == minimal ]] || echo services)"
   setting SETUP_TOKEN "$(random 16)"
 }
 

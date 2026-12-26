@@ -126,6 +126,20 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
           {{ row.original.port ?? 'none (worker)' }}
         </template>
       </UTable>
+
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-highlighted">
+          Databases, caches and queues
+        </h2>
+        <ResourceForm
+          :environment-id="environment.id"
+          @created="refreshNuxtData()"
+        />
+      </div>
+      <ResourceTable
+        :key="environment.id"
+        :environment-id="environment.id"
+      />
     </template>
   </AppPage>
 </template>

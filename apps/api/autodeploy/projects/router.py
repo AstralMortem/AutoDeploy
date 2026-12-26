@@ -98,7 +98,7 @@ async def delete_application(application_id: UUID, db: Db, delete_volumes: bool 
     await service.delete_application(db, await service.get_application(db, application_id), delete_volumes)
 
 
-@router.post("/applications/{application_id}/{action}", tags=["applications"], status_code=202)
+@router.post("/applications/{application_id}/actions/{action}", tags=["applications"], status_code=202)
 async def control(application_id: UUID, action: Literal["start", "stop", "restart"], db: Db) -> None:
     application = await service.get_application(db, application_id)
     application.stopped = action == "stop"

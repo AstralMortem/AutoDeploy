@@ -10,6 +10,9 @@ SERVER = "postgresql://postgres:test@127.0.0.1:55432"
 DATABASE = f"test_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}"
 os.environ["DATABASE_URL"] = f"{SERVER.replace('postgresql', 'postgresql+asyncpg')}/{DATABASE}"
 os.environ["SECRET_KEY"] = "A" * 43 + "="
+os.environ["POSTGRES_ADMIN_URL"] = f"{SERVER}/postgres"
+os.environ["REDIS_ADMIN_URL"] = "redis://default:test@127.0.0.1:56379"
+os.environ["RABBITMQ_ADMIN_URL"] = "http://admin:test@127.0.0.1:55673"
 os.environ["SETUP_TOKEN"] = "setup-token"
 
 import asyncpg

@@ -19,6 +19,7 @@ from autodeploy.identity.auth import current_user
 from autodeploy.identity.router import router as identity_router
 from autodeploy.infrastructure.router import router as infrastructure_router
 from autodeploy.projects.router import router as projects_router
+from autodeploy.resources.router import router as resources_router
 
 log = structlog.get_logger("autodeploy.api")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -30,7 +31,13 @@ def create_app() -> FastAPI:
     app = FastAPI(title="AutoDeploy", docs_url=None, redoc_url=None, openapi_url=None)
 
     api = APIRouter(prefix="/api/v1")
-    for router in (identity_router, infrastructure_router, deployments_router, projects_router):
+    for router in (
+        identity_router,
+        infrastructure_router,
+        deployments_router,
+        projects_router,
+        resources_router,
+    ):
         api.include_router(router)
     app.include_router(api)
 
