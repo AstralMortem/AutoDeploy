@@ -15,6 +15,7 @@ from autodeploy.identity.presentation.security import current_user
 from autodeploy.networking.presentation import endpoints as networking
 from autodeploy.networking.presentation.errors import ERROR_STATUS as NETWORKING_ERRORS
 from autodeploy.observability.presentation import endpoints as observability
+from autodeploy.observability.presentation import intake
 from autodeploy.observability.presentation.errors import ERROR_STATUS as OBSERVABILITY_ERRORS
 from autodeploy.operations.presentation import endpoints as operations
 from autodeploy.operations.presentation.audit import audit
@@ -47,7 +48,7 @@ def create_app() -> FastAPI:
             operations.router,
             operations.admin,
         ],
-        root_routers=[networking.root_router],
+        root_routers=[networking.root_router, intake.router],
         error_statuses=[
             IDENTITY_ERRORS,
             RUNTIME_ERRORS,

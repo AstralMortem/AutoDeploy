@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -6,12 +7,15 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import TypeAdapter, ValidationError
 
 from autodeploy.identity.presentation.security import current_user, require_admin
-from autodeploy.observability.core.application.commands import DeleteDashboardCommand
+from autodeploy.observability.core.application.commands import DeleteDashboardCommand, SetIssueStatusCommand
 from autodeploy.observability.core.application.queries import (
     GetDashboardQuery,
+    GetErrorSetupQuery,
+    GetIssueQuery,
     GetMetricsQuery,
     GetTraceQuery,
     ListDashboardsQuery,
+    ListIssuesQuery,
     ListValuesQuery,
     PreviewPanelQuery,
     PreviewValuesQuery,
@@ -19,13 +23,18 @@ from autodeploy.observability.core.application.queries import (
     SearchLogsQuery,
     SearchTracesQuery,
 )
-from autodeploy.observability.core.domain.ids import DashboardID
+from autodeploy.observability.core.domain.enums import IssueStatus
+from autodeploy.observability.core.domain.ids import DashboardID, IssueID
 from autodeploy.observability.presentation import providers
 from autodeploy.observability.presentation.schemas import (
     DashboardIn,
     DashboardOut,
     DashboardSummary,
     DashboardVariable,
+    ErrorIssue,
+    ErrorIssueDetails,
+    ErrorSetup,
+    IssueStatusIn,
     LogLine,
     Panel,
     PanelData,
@@ -33,7 +42,7 @@ from autodeploy.observability.presentation.schemas import (
     Status,
     Trace,
 )
-from autodeploy.projects.core.domain.ids import ApplicationID
+from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID
 from autodeploy.shared.infrastructure.config import get_config
 
 router = APIRouter(tags=["observability"], dependencies=[Depends(current_user)])
@@ -74,9 +83,12 @@ async def logs(
     hours: Hours = 1,
     search: Annotated[str, Query(max_length=200)] = "",
     level: Literal["", "debug", "info", "warning", "error", "critical"] = "",
+    around: datetime | None = None,
 ) -> list[LogLine]:
     """Newest 1000 lines, oldest first. Includes containers that no longer exist."""
-    query = SearchLogsQuery(ApplicationID(application_id), hours=hours, search=search, level=level)
+    query = SearchLogsQuery(
+        ApplicationID(application_id), hours=hours, search=search, level=level, around=around
+    )
     return [LogLine.from_dto(line) for line in await handler.handle(query)]
 
 
@@ -167,3 +179,34 @@ async def panel_data(
 @router.get("/dashboards/{dashboard_id}/variables/{name}")
 async def variable_values(dashboard_id: UUID, name: str, handler: providers.ListValues) -> list[str]:
     return await handler.handle(ListValuesQuery(DashboardID(dashboard_id), name))
+
+
+@router.get("/errors")
+async def list_errors(
+    handler: providers.ListIssues,
+    status: IssueStatus = IssueStatus.OPEN,
+    environment_id: UUID | None = None,
+    application_id: UUID | None = None,
+) -> list[ErrorIssue]:
+    """The 200 seen most recently."""
+    query = ListIssuesQuery(
+        status=status,
+        environment_id=EnvironmentID(environment_id) if environment_id else None,
+        application_id=ApplicationID(application_id) if application_id else None,
+    )
+    return [ErrorIssue.from_dto(issue) for issue in await handler.handle(query)]
+
+
+@router.get("/errors/{issue_id}")
+async def get_error(issue_id: UUID, handler: providers.GetIssue) -> ErrorIssueDetails:
+    return ErrorIssueDetails.from_dto(await handler.handle(GetIssueQuery(IssueID(issue_id))))
+
+
+@router.put("/errors/{issue_id}/status", status_code=204)
+async def set_error_status(issue_id: UUID, body: IssueStatusIn, handler: providers.SetIssueStatus) -> None:
+    await handler.handle(SetIssueStatusCommand(IssueID(issue_id), body.status))
+
+
+@router.get("/applications/{application_id}/errors/setup")
+async def error_setup(application_id: UUID, handler: providers.GetErrorSetup) -> ErrorSetup:
+    return ErrorSetup.from_dto(await handler.handle(GetErrorSetupQuery(ApplicationID(application_id))))

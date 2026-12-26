@@ -16,7 +16,7 @@ so the platform keeps working when it does not. It came from the repository `Ast
 | Pyroscope | CPU profiles | 7 days |
 | node-exporter | disk, CPU and memory of the server | |
 | Grafana | dashboards and alert rules | |
-| GlitchTip (optional) | errors, Sentry-compatible | |
+| GlitchTip (optional) | errors, for those who want more than [the panel's own](#errors) | |
 | Telegram bot (optional) | Grafana and GlitchTip alerts in a chat, status on request | |
 
 ```mermaid
@@ -44,7 +44,7 @@ Everything is set in `platform.env`. After an edit run `sudo ./scripts/install.s
 | `OBSERVABILITY` | `true` or `false`. Turning it off does not stop it: run `scripts/observability.sh down` |
 | `GRAFANA_DOMAIN` | public hostname, for example `grafana.example.com`. Point its DNS at the server; Traefik adds HTTPS |
 | `GRAFANA_ADMIN_PASSWORD` | generated; the user is `admin`. Only read on the first start |
-| `COMPOSE_PROFILES` | add `,glitchtip` for error tracking |
+| `COMPOSE_PROFILES` | add `,glitchtip` for GlitchTip. [Errors in the panel](#errors) work without it |
 | `GLITCHTIP_HOST` | public hostname of GlitchTip. Without it applications cannot reach it |
 | `GLITCHTIP_ADMIN_EMAIL`, `GLITCHTIP_ADMIN_PASSWORD` | its only account, created on the first start |
 | `GLITCHTIP_EMAIL_URL`, `GLITCHTIP_FROM_EMAIL` | for alerts by e-mail |
@@ -92,7 +92,7 @@ A chart shows at most 30 lines and a table 500 rows. The four dashboards are in
 | Traces | use an OpenTelemetry SDK, for example start with `opentelemetry-instrument`. `OTEL_*` is set already |
 | Metrics | serve Prometheus metrics and enter the port under **Settings > Metrics port** |
 | Profiles | Pyroscope SDK with the address `http://alloy:4040` |
-| Errors | Sentry SDK with a DSN from GlitchTip, as the variable `SENTRY_DSN` |
+| Errors | use a Sentry SDK, started without a DSN: `SENTRY_DSN` is set already. See [Errors](#errors) |
 
 `observability/examples/fastapi-demo` does the first three; deploy it from this repository with that build
 context and metrics port 8000. The skill `configure-observability-logging` in `.claude/skills` applies the same to
@@ -100,6 +100,29 @@ an existing Python service, and `build-service-dashboard` makes a dashboard for 
 
 Labels are `service` (`<project>-<app>`), `env`, `project`, `app_id`, `container` and `level`. Anything with many
 values, such as trace ids, is structured metadata. The deployment and commit are attributes of the traces.
+
+## Errors
+
+**Errors** in the panel, and the tab of the same name of an application, need no other service. AutoDeploy receives what
+[Sentry SDKs](https://docs.sentry.io/platforms/) send, groups it and shows the stack trace, the request and what
+happened before; with the observability stack also the logs of that minute.
+
+- The next deployment sets `SENTRY_DSN`, `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` (the commit). An application with
+  its own `SENTRY_DSN` variable gets none of them, and keeps sending to where it did.
+- **Websites:** code in a browser needs the public DSN from the **Errors** tab. It exists once the panel has a domain.
+  Whoever visits the website can read it, and can send errors with it.
+- **Grouping:** the types of the exceptions and the functions of the application they went through, not line numbers.
+  A `fingerprint` set in the SDK wins. Minified functions get new names with every build, so those errors start anew.
+- A resolved error opens again when it happens again; an ignored one does not.
+- Everybody who can sign in sees all errors and can resolve them. Values whose name looks like a password or token are
+  removed, but messages and source lines are stored as they come.
+
+Kept: 10 events of each error, 500 errors of each application, 30 days after they were last seen, 64 KB of each
+event. At most 300 events a minute are accepted from one application. Only errors and messages are stored:
+no transactions, sessions, replays, attachments or source maps. The trace is shown when the SDK uses the trace id of
+OpenTelemetry.
+
+GlitchTip stays available for those who use it: set its DSN as `SENTRY_DSN`.
 
 ## Isolation
 

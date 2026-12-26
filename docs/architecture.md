@@ -59,7 +59,7 @@ Docker's default address pools allow roughly 30 bridge networks; `install.sh` wi
 | `deployments` | state machine, builds, logs, rollback |
 | `networking` | domains, Traefik files, Cloudflare |
 | `github` | App, installations, webhooks, previews |
-| `observability` | Loki / Prometheus / Tempo queries, dashboards |
+| `observability` | Loki / Prometheus / Tempo queries, dashboards, errors from Sentry SDKs |
 | `operations` | backups, audit, events, cleanup |
 
 Every module has the same three folders:
@@ -98,6 +98,8 @@ erDiagram
   APPLICATION ||--o{ RESOURCE_LINK : uses
   RESOURCE ||--o{ RESOURCE_LINK : "used by"
   DEPLOYMENT ||--o{ DEPLOYMENT_LOG : writes
+  APPLICATION ||--o{ ISSUE : reports
+  ISSUE ||--o{ ISSUE_EVENT : "newest of"
   SETTING { string key PK }
   JOB { string status }
   GITHUB_INSTALLATION { bigint id PK }
@@ -181,9 +183,10 @@ sequenceDiagram
 ## API
 
 `/api/v1`: `setup`, `auth`, `users`, `settings`, `projects`, `environments`, `applications`,
-`deployments`, `resources`, `domains`, `github`, `infrastructure`, `observability`, `backups`,
+`deployments`, `resources`, `domains`, `github`, `infrastructure`, `observability`, `dashboards`, `errors`, `backups`,
 `events`, `audit`. OpenAPI is served at `/api/docs` to signed-in users only. Live logs use SSE with
-`Last-Event-ID`; state is in Postgres, so any API process can resume a stream.
+`Last-Event-ID`; state is in Postgres, so any API process can resume a stream. `POST /api/<number>/envelope/`
+receives errors from Sentry SDKs; its key is the only login, and applications reach it as `http://ad-traefik`.
 
 ## Frontend (`apps/web`)
 

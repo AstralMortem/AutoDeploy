@@ -10,6 +10,11 @@ class ObservabilityErrorCode(StrEnum):
     DASHBOARD_NOT_FOUND = auto()
     DASHBOARD_NAME_TAKEN = auto()
     DASHBOARD_IS_BUILT_IN = auto()
+    ISSUE_NOT_FOUND = auto()
+    WRONG_ERROR_KEY = auto()
+    INVALID_ENVELOPE = auto()
+    ENVELOPE_TOO_LARGE = auto()
+    TOO_MANY_ERRORS = auto()
 
 
 class NotInstalled(Conflict):
@@ -34,3 +39,23 @@ class DashboardNameTaken(Conflict):
 
 class DashboardIsBuiltIn(Conflict):
     code: StrEnum = ObservabilityErrorCode.DASHBOARD_IS_BUILT_IN
+
+
+class IssueNotFound(NotFound):
+    code: StrEnum = ObservabilityErrorCode.ISSUE_NOT_FOUND
+
+
+class WrongErrorKey(ApplicationError):
+    code: StrEnum = ObservabilityErrorCode.WRONG_ERROR_KEY
+
+
+class InvalidEnvelope(ApplicationError):
+    code: StrEnum = ObservabilityErrorCode.INVALID_ENVELOPE
+
+
+class EnvelopeTooLarge(ApplicationError):
+    code: StrEnum = ObservabilityErrorCode.ENVELOPE_TOO_LARGE
+
+
+class TooManyErrors(ApplicationError):
+    code: StrEnum = ObservabilityErrorCode.TOO_MANY_ERRORS

@@ -1,4 +1,4 @@
-"""Error tracking (GlitchTip, Sentry-compatible) + continuous profiling (Pyroscope).
+"""Error tracking (AutoDeploy, or anything Sentry-compatible) + continuous profiling (Pyroscope).
 
 Both are no-ops when their env var is unset, so local runs and tests stay quiet.
 """
@@ -18,9 +18,9 @@ def configure_sentry() -> None:
 
     sentry_sdk.init(
         dsn=dsn,
-        environment=os.getenv("ENVIRONMENT", "dev"),
+        environment=os.getenv("SENTRY_ENVIRONMENT") or os.getenv("ENVIRONMENT", "dev"),
         release=os.getenv("SENTRY_RELEASE") or None,
-        traces_sample_rate=0.0,  # traces go to Tempo via OTel, not GlitchTip
+        traces_sample_rate=0.0,  # traces go to Tempo via OTel, not here
         # Logs stay breadcrumbs only; the framework integration captures exceptions,
         # so error logs don't create duplicate events.
         integrations=[LoggingIntegration(level=logging.INFO, event_level=None)],

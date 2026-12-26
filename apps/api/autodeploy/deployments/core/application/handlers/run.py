@@ -25,6 +25,7 @@ from autodeploy.deployments.core.application.services import report
 from autodeploy.deployments.core.domain.entities import Deployment
 from autodeploy.deployments.core.domain.enums import DeploymentStatus
 from autodeploy.networking.core.application.services import RouteSync
+from autodeploy.observability.core.application.services import error_dsn
 from autodeploy.operations.core.application.services import emit
 from autodeploy.operations.core.domain.enums import EventLevel
 from autodeploy.projects.core.domain.enums import DeployStrategy, RuntimeStatus, Source
@@ -277,8 +278,19 @@ class DeploymentRun:
                 self.stopped.append(name)
                 await self._engine.stop(name)
         self.output.write(f"Starting {container}")
-        await self._engine.create_application(self.deployment, image, self.variables)
+        variables = {**self._error_reporting(), **self.variables}
+        await self._engine.create_application(self.deployment, image, variables)
         await self._engine.start(container)
+
+    def _error_reporting(self) -> dict[str, str]:
+        """Read by every Sentry SDK. An application with its own DSN gets none of it."""
+        if "SENTRY_DSN" in self.variables:
+            return {}
+        return {
+            "SENTRY_DSN": error_dsn(self._tools.cipher, self.application.id),
+            "SENTRY_ENVIRONMENT": self.application.environment.name,
+            **({"SENTRY_RELEASE": self.deployment.commit_sha} if self.deployment.commit_sha else {}),
+        }
 
     async def _wait_until_healthy(self) -> None:
         config = self.config

@@ -26,6 +26,13 @@ class TraefikRoutes(IRoutes):
             "service": "platform",
             "entryPoints": ["web"],
         }
+        # How applications reach the receiver of errors, through the network they share with Traefik.
+        config["http"]["routers"]["errors"] = {
+            "rule": "Host(`ad-traefik`) && PathRegexp(`^/api/[0-9]+/envelope/$`)",
+            "priority": 100_000,
+            "service": "platform",
+            "entryPoints": ["web"],
+        }
         if not (domain and verified):
             config["http"]["routers"]["platform"] = {
                 "rule": "PathPrefix(`/`)",

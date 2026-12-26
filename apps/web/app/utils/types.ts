@@ -310,3 +310,57 @@ export interface PanelData {
   lines: LogLine[]
   truncated: boolean
 }
+
+export type IssueStatus = 'open' | 'resolved' | 'ignored'
+
+export interface ErrorIssue {
+  id: string
+  application_id: string
+  application: string
+  place: string
+  title: string
+  culprit: string
+  level: 'fatal' | 'error' | 'warning' | 'info' | 'debug'
+  status: IssueStatus
+  count: number
+  first_seen: string
+  last_seen: string
+  release: string | null
+}
+
+export interface ErrorFrame {
+  file: string
+  module: string
+  function: string
+  line: number | null
+  in_app: boolean
+  before: string[]
+  code: string
+  after: string[]
+  vars: Record<string, unknown>
+}
+
+export interface ErrorEvent {
+  at: string
+  content: {
+    message: string
+    platform: string
+    release: string
+    environment: string
+    server_name: string
+    transaction: string
+    trace_id: string | null
+    sdk: string
+    tags: Record<string, string>
+    user: Record<string, unknown>
+    request: { method: string, url: string, headers: Record<string, string>, data: unknown }
+    exceptions: { type: string, value: string, handled: boolean, frames: ErrorFrame[] }[]
+    breadcrumbs: { category: string, level: string, message: string }[]
+    extra: Record<string, unknown>
+  }
+}
+
+export interface ErrorIssueDetails {
+  issue: ErrorIssue
+  events: ErrorEvent[]
+}

@@ -53,11 +53,20 @@ async def test_deploy_replace_rollback_delete(client: httpx.AsyncClient, docker:
     assert "@sha256:" in first["image"]
     info = await docker.inspect((await names(docker, app["id"]))[0])
     assert info is not None
-    assert {"PORT=80", "API_TOKEN=super-secret-value"} <= set(info["Config"]["Env"])
+    environment = dict(item.split("=", 1) for item in info["Config"]["Env"])
+    assert (environment["PORT"], environment["API_TOKEN"]) == ("80", "super-secret-value")
+    setup = (await client.get(f"/api/v1/applications/{app['id']}/errors/setup")).json()
+    assert (environment["SENTRY_DSN"], environment["SENTRY_ENVIRONMENT"]) == (setup["dsn"], "production")
     assert info["HostConfig"]["Memory"] == 64 * 1024**2
     assert info["HostConfig"]["Privileged"] is False
 
+    own = [*secret, {"name": "SENTRY_DSN", "value": "https://key@errors.example.com/1"}]
+    await client.put(f"/api/v1/applications/{app['id']}/variables", json=own)
     second = await deploy(client, app["id"])
+    info = await docker.inspect((await names(docker, app["id"]))[0])
+    assert info is not None
+    assert "SENTRY_DSN=https://key@errors.example.com/1" in info["Config"]["Env"]
+    assert not any(item.startswith("SENTRY_ENVIRONMENT=") for item in info["Config"]["Env"])
     assert second["status"] == "active"
     assert len(await names(docker, app["id"])) == 1
     assert (await client.get(f"/api/v1/deployments/{first['id']}")).json()["status"] == "superseded"

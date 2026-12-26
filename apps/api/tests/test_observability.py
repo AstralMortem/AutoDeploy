@@ -111,3 +111,15 @@ async def test_container_settings(client: httpx.AsyncClient) -> None:
     assert environment["OTEL_SERVICE_NAME"] == "mine"  # the user's variables win
     assert f"autodeploy.app_id={app['id']}" in environment["OTEL_RESOURCE_ATTRIBUTES"]
     assert (await client.get(f"/api/v1/applications/{uuid4()}/telemetry/traces")).status_code == 404
+
+
+async def test_unknown_trace_is_empty(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_config(), "observability", True)
+    real_get = httpx.AsyncClient.get
+
+    async def get(self: httpx.AsyncClient, url: str, **options: Any) -> httpx.Response:
+        return await real_get(self, url, **options) if self is client else httpx.Response(404)
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    response = await client.get("/api/v1/traces/abc")
+    assert (response.status_code, response.json()) == (200, [])

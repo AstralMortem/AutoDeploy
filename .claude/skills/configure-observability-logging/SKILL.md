@@ -4,7 +4,7 @@ description: >-
   Wire a Python backend into the AutoDeploy observability stack (Grafana/Alloy):
   structured JSON logging via structlog (with OpenTelemetry trace correlation),
   Prometheus metrics scraped from a /metrics endpoint, OTLP traces to Tempo,
-  plus optional error tracking (GlitchTip via sentry-sdk) and continuous
+  plus optional error tracking (sentry-sdk) and continuous
   profiling (Pyroscope). Use when setting up or fixing
   logging/metrics/tracing/errors/profiling in a FastAPI, Django,
   Flask, or plain-Python service that ships to this stack. Triggers: "configure
@@ -24,8 +24,8 @@ This skill makes any Python service emit signals the shared stack understands:
   once the metrics port is set in AutoDeploy.
 - **Traces** — `opentelemetry-instrument` auto-instruments the framework and
   exports spans over OTLP to Alloy → Tempo.
-- **Errors** (optional) — `sentry-sdk` sends exceptions to GlitchTip
-  (Sentry-compatible), which also relays them to the Telegram alert bot.
+- **Errors** (optional) — `sentry-sdk` sends exceptions to AutoDeploy,
+  which groups them under **Errors**.
 - **Profiles** (optional) — `pyroscope-io` pushes CPU profiles to Alloy
   (`:4040`) → Pyroscope.
 
@@ -90,10 +90,10 @@ histogram.
    `/metrics`). Nothing else: AutoDeploy sets the `OTEL_*` variables and the labels, and names the service
    `<project>-<app>`. Do not set `OTEL_SERVICE_NAME` yourself, or logs and traces stop matching.
 
-7. **Errors → GlitchTip (optional).** Copy `templates/monitoring.py` and call
-   `configure_sentry()` right after `configure_logging()`. Create a project in
-   GlitchTip (`https://<GLITCHTIP_HOST>`), and add its DSN as the variable
-   `SENTRY_DSN` in AutoDeploy. Unset DSN = disabled. Drop expected 4xx / validation errors in
+7. **Errors → AutoDeploy (optional).** Copy `templates/monitoring.py` and call
+   `configure_sentry()` right after `configure_logging()`. AutoDeploy sets
+   `SENTRY_DSN` itself, and shows the errors under **Errors**. To use GlitchTip
+   or Sentry instead, add their DSN as the variable `SENTRY_DSN`. Unset DSN = disabled. Drop expected 4xx / validation errors in
    a `before_send` hook if they get noisy.
 
 8. **Profiles → Pyroscope (optional).** Set
@@ -116,7 +116,7 @@ curl -s localhost:8000/metrics | head    # Prometheus exposition text
 Then in Grafana: `{service="<name>"}` in Loki, `up{service="<name>"}` in
 Prometheus, and click a log's `trace_id` to jump
 to the trace in Tempo. If enabled: raise a test exception and check it lands
-in GlitchTip; profiles show under the service name in the Pyroscope datasource.
+under Errors in AutoDeploy; profiles show under the service name in the Pyroscope datasource.
 
 ## Notes / pitfalls
 

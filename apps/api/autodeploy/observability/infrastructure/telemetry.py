@@ -50,6 +50,8 @@ async def get(url: str, **params: Any) -> Any:
         except ValueError, KeyError, TypeError:
             message = response.text
         raise InvalidPanelQuery(str(message)[:500])
+    if response.status_code == 404 and url.startswith(f"{TEMPO}/api/traces/"):
+        return {"batches": []}  # unknown or expired; the ids of most Sentry SDKs are not in Tempo
     if response.is_error:
         raise StackFailed(f"The observability stack answered {response.status_code}: {response.text[:200]}")
     return response.json()
@@ -71,11 +73,16 @@ class GrafanaTelemetry(ITelemetry):
             logql += f" |= {json.dumps(query.search, ensure_ascii=False)}"
         if query.level:
             logql += f' | level=~"(?i){query.level[:4]}.*"'  # warn, WARNING, ...
-        start = time.time_ns() - query.hours * 3600 * 10**9
-        return await self._lines(logql, start)
+        if query.around:
+            middle = int(query.around.timestamp())
+            return await self._lines(logql, (middle - 60) * 10**9, (middle + 60) * 10**9)
+        return await self._lines(logql, time.time_ns() - query.hours * 3600 * 10**9)
 
-    async def _lines(self, logql: str, start: int) -> list[LogLineDTO]:
-        found = await self._get(f"{LOKI}/loki/api/v1/query_range", query=logql, start=start, limit=MAX_LINES)
+    async def _lines(self, logql: str, start: int, end: int | None = None) -> list[LogLineDTO]:
+        until = {"end": end} if end else {}
+        found = await self._get(
+            f"{LOKI}/loki/api/v1/query_range", query=logql, start=start, limit=MAX_LINES, **until
+        )
         if found["data"].get("resultType", "streams") != "streams":
             raise InvalidPanelQuery("This query returns numbers. Use another kind of panel")
         lines = [

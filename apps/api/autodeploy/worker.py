@@ -8,6 +8,7 @@ from autodeploy.deployments.presentation import jobs as deployment_jobs
 from autodeploy.github.presentation import jobs as github_jobs
 from autodeploy.identity.presentation import jobs as identity_jobs
 from autodeploy.networking.presentation import jobs as networking_jobs
+from autodeploy.observability.presentation import jobs as observability_jobs
 from autodeploy.operations.presentation import jobs as operation_jobs
 from autodeploy.resources.presentation import jobs as resource_jobs
 from autodeploy.runtime.presentation import jobs as runtime_jobs
@@ -21,6 +22,7 @@ __all__ = [
     "github_jobs",
     "identity_jobs",
     "networking_jobs",
+    "observability_jobs",
     "operation_jobs",
     "resource_jobs",
     "runtime_jobs",

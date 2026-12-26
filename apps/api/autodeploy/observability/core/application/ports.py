@@ -11,7 +11,7 @@ from autodeploy.observability.core.application.queries import (
     TraceDTO,
     Values,
 )
-from autodeploy.observability.core.domain.repository import IDashboardRepository
+from autodeploy.observability.core.domain.repository import IDashboardRepository, IIssueRepository
 from autodeploy.observability.core.domain.value_objects import DashboardVariable, Panel
 from autodeploy.projects.core.application.ports import IApplicationsUnitOfWork
 from autodeploy.projects.core.domain.entities import Application
@@ -22,6 +22,8 @@ class IObservabilityUnitOfWork(IApplicationsUnitOfWork, Protocol):
     def deployments(self) -> IDeploymentRepository: ...
     @property
     def dashboards(self) -> IDashboardRepository: ...
+    @property
+    def issues(self) -> IIssueRepository: ...
 
 
 class ITelemetry(Protocol):
