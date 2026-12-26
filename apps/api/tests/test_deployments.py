@@ -172,6 +172,7 @@ async def test_worker_app_without_port(client: httpx.AsyncClient, monkeypatch: p
 async def test_concurrent_network_attachment(docker: DockerEngine) -> None:
     """Two applications deployed at once into a new environment."""
     network, name = f"ad-env-{uuid4().hex[-12:]}", f"ad-test-{uuid4().hex[-12:]}"
+    await docker.pull("nginx:alpine", lambda _: None)  # creating a container does not pull its image
     await docker.ensure_network(network)
     try:
         await docker.create(name, {"Image": "nginx:alpine"})
