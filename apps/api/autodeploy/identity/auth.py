@@ -21,7 +21,8 @@ async def current_session(request: Request, db: Db) -> Session:
 CurrentSession = Annotated[Session, Depends(current_session)]
 
 
-async def current_user(session: CurrentSession) -> User:
+async def current_user(request: Request, session: CurrentSession) -> User:
+    request.state.email = session.user.email  # for the audit log
     return session.user
 
 

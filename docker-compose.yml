@@ -113,6 +113,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       # Which build container belongs to us; without it every restart would create it anew.
       - buildx:/root/.docker/buildx
+      # platform.env (read for backups) and the backups themselves.
+      - ${AUTODEPLOY_HOME:?}:/autodeploy
     mem_limit: 512m
     networks: [control, edge, services]
 

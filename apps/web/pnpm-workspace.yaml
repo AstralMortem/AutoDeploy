@@ -7,3 +7,8 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - '@nuxt/ui'
+
+# Build tools of Nuxt with known vulnerabilities; none of them is in the shipped files.
+overrides:
+  tar: ^8.0.2
+  minimatch@>=7 <11.0.8: ^11.0.8

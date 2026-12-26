@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -167,3 +167,26 @@ async def test_worker_app_without_port(client: httpx.AsyncClient, monkeypatch: p
         client, name="worker", port=None, start_command="echo ready; trap 'exit 0' TERM; sleep 600 & wait"
     )
     assert (await deploy(client, app["id"]))["status"] == "active"
+
+
+async def test_concurrent_network_attachment(docker: DockerEngine) -> None:
+    """Two applications deployed at once into a new environment."""
+    network, name = f"ad-env-{uuid4().hex[-12:]}", f"ad-test-{uuid4().hex[-12:]}"
+    await docker.ensure_network(network)
+    try:
+        await docker.create(name, {"Image": "nginx:alpine"})
+        assert all(await asyncio.gather(*(docker.connect(network, name) for _ in range(8))))
+    finally:
+        await docker.remove(name)
+        await docker.remove_network(network)
+
+
+async def test_snapshot_from_an_older_version(client: httpx.AsyncClient) -> None:
+    """Settings added by an upgrade are missing in deployments made before it."""
+    app = await make_app(client)
+    old = (await client.post(f"/api/v1/applications/{app['id']}/deployments")).json()
+    async with session_scope() as session:
+        row = await session.get_one(Deployment, UUID(old["id"]))
+        row.config = {"image": "nginx:alpine", "port": 80}
+        row.status, row.image = "superseded", "nginx:alpine"
+    assert (await client.post(f"/api/v1/deployments/{old['id']}/rollback")).status_code == 202

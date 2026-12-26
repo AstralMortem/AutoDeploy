@@ -64,8 +64,13 @@ async def rollback(session: AsyncSession, target: Deployment, created_by: str) -
     return await _submit(session, deployment)
 
 
-async def redeploy_active(session: AsyncSession, application: Application, trigger: str) -> None:
-    """Replace the running container with the same version, picking up current resource credentials."""
+async def redeploy_active(
+    session: AsyncSession, application: Application, trigger: str, *, rebuild: bool = False
+) -> None:
+    """Replace the running container with the same version, picking up current resource credentials.
+
+    `rebuild` when the images built here may be gone.
+    """
     query = select(Deployment).where(
         Deployment.application_id == application.id, Deployment.status == "active"
     )
@@ -78,7 +83,7 @@ async def redeploy_active(session: AsyncSession, application: Application, trigg
         created_by="platform",
         config=active.config,
         variables=active.variables,
-        image=active.image,
+        image=None if rebuild and active.config.get("source", "image") != "image" else active.image,
         ref=active.ref,
         commit_sha=active.commit_sha,
         commit_message=active.commit_message,
@@ -106,7 +111,9 @@ async def _submit(session: AsyncSession, deployment: Deployment) -> Deployment:
         "deployment.run",
         {"deployment_id": str(deployment.id)},
         key=f"app:{application.id}",
-        lane="build" if deployment.config["source"] != "image" and not deployment.image else "default",
+        lane="build"
+        if deployment.config.get("source", "image") != "image" and not deployment.image
+        else "default",
         priority=10 if application.environment.name == "production" else 0,
         max_attempts=3,
     )

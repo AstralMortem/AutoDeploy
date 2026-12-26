@@ -12,10 +12,20 @@ from autodeploy.identity.settings import save
 from autodeploy.infrastructure import containers
 from autodeploy.infrastructure.status import read_status
 from autodeploy.networking import jobs as networking_jobs
+from autodeploy.operations import backups
+from autodeploy.operations import jobs as operation_jobs
 from autodeploy.resources import jobs as resource_jobs
 
 # Importing these modules registers their jobs.
-__all__ = ["containers", "engine", "github_jobs", "networking_jobs", "resource_jobs"]
+__all__ = [
+    "backups",
+    "containers",
+    "engine",
+    "github_jobs",
+    "networking_jobs",
+    "operation_jobs",
+    "resource_jobs",
+]
 
 
 @periodic(15)
