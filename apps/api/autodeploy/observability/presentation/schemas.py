@@ -1,5 +1,15 @@
 from datetime import datetime
+from typing import Literal
+from uuid import UUID
 
+from pydantic import BaseModel, Field
+
+from autodeploy.observability.core.application.commands import CreateDashboardCommand, UpdateDashboardCommand
+from autodeploy.observability.core.domain.enums import DataSource, PanelKind, Unit, VariableKind
+from autodeploy.observability.core.domain.ids import DashboardID
+from autodeploy.observability.core.domain.value_objects import DashboardContent as DomainContent
+from autodeploy.observability.core.domain.value_objects import DashboardVariable as DomainVariable
+from autodeploy.observability.core.domain.value_objects import Panel as DomainPanel
 from autodeploy.shared.presentation.http.schemas import Response
 
 
@@ -10,6 +20,7 @@ class Status(Response):
 
 class LogLine(Response):
     at: datetime
+    service: str | None
     level: str | None
     text: str
     trace_id: str | None
@@ -31,3 +42,94 @@ class Span(Response):
     offset_ms: float
     duration_ms: float
     error: bool
+
+
+class PanelQuery(Response):
+    expression: str = Field(min_length=1, max_length=4000)
+    label: str = Field(default="", max_length=200)
+    unit: Unit = Unit.NUMBER
+    warn_at: float | None = Field(default=None, allow_inf_nan=False)
+    critical_at: float | None = Field(default=None, allow_inf_nan=False)
+
+
+class Panel(Response):
+    title: str = Field(min_length=1, max_length=100)
+    kind: PanelKind = PanelKind.LINE
+    description: str = Field(default="", max_length=500)
+    source: DataSource = DataSource.PROMETHEUS
+    width: Literal[3, 4, 6, 8, 12] = 6
+    height: Literal[120, 240, 400] = 240
+    queries: list[PanelQuery] = Field(default=[], max_length=12)
+    text: str = Field(default="", max_length=10_000)
+
+    def to_domain(self) -> DomainPanel:
+        return DomainPanel.from_dict(self.model_dump())
+
+
+class DashboardVariable(Response):
+    # No underscore in front: those names belong to the platform, such as $__rate_interval.
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,30}$")
+    title: str = Field(min_length=1, max_length=50)
+    kind: VariableKind = VariableKind.LABEL
+    source: DataSource = DataSource.PROMETHEUS
+    field: str = Field(default="", pattern=r"^([A-Za-z_][A-Za-z0-9_]{0,99})?$")
+    selector: str = Field(default="", max_length=500)
+
+    def to_domain(self) -> DomainVariable:
+        return DomainVariable.from_dict(self.model_dump())
+
+
+class DashboardContent(Response):
+    variables: list[DashboardVariable] = Field(default=[], max_length=10)
+    panels: list[Panel] = Field(default=[], max_length=50)
+
+    def to_domain(self) -> DomainContent:
+        return DomainContent.from_dict(self.model_dump())
+
+
+class DashboardIn(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    description: str = Field(default="", max_length=500)
+    content: DashboardContent = DashboardContent()
+
+    def to_create(self) -> CreateDashboardCommand:
+        return CreateDashboardCommand(
+            name=self.name, description=self.description, content=self.content.to_domain()
+        )
+
+    def to_update(self, dashboard_id: UUID) -> UpdateDashboardCommand:
+        return UpdateDashboardCommand(
+            dashboard_id=DashboardID(dashboard_id),
+            name=self.name,
+            description=self.description,
+            content=self.content.to_domain(),
+        )
+
+
+class DashboardSummary(Response):
+    id: UUID
+    name: str
+    description: str
+    built_in: bool
+
+
+class DashboardOut(DashboardSummary):
+    content: DashboardContent
+
+
+class Series(Response):
+    label: str
+    query: int
+    points: list[tuple[int, float | None]]
+
+
+class TableRow(Response):
+    labels: dict[str, str]
+    values: list[float | None]
+
+
+class PanelData(Response):
+    series: list[Series]
+    rows: list[TableRow]
+    lines: list[LogLine]
+    truncated: bool

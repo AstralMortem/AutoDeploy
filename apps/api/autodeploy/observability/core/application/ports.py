@@ -4,11 +4,15 @@ from autodeploy.deployments.core.domain.repository import IDeploymentRepository
 from autodeploy.observability.core.application.queries import (
     LogLineDTO,
     MetricsRow,
+    PanelDataDTO,
     SearchLogsQuery,
     SearchTracesQuery,
     SpanDTO,
     TraceDTO,
+    Values,
 )
+from autodeploy.observability.core.domain.repository import IDashboardRepository
+from autodeploy.observability.core.domain.value_objects import DashboardVariable, Panel
 from autodeploy.projects.core.application.ports import IApplicationsUnitOfWork
 from autodeploy.projects.core.domain.entities import Application
 
@@ -16,6 +20,8 @@ from autodeploy.projects.core.domain.entities import Application
 class IObservabilityUnitOfWork(IApplicationsUnitOfWork, Protocol):
     @property
     def deployments(self) -> IDeploymentRepository: ...
+    @property
+    def dashboards(self) -> IDashboardRepository: ...
 
 
 class ITelemetry(Protocol):
@@ -32,3 +38,6 @@ class ITelemetry(Protocol):
     async def trace(self, trace_id: str) -> list[SpanDTO]:
         """All spans, in order of their start."""
         ...
+
+    async def panel(self, panel: Panel, hours: int, values: Values) -> PanelDataDTO: ...
+    async def values(self, variable: DashboardVariable) -> list[str]: ...

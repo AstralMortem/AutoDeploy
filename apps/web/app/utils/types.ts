@@ -190,6 +190,7 @@ export interface ObservabilityStatus {
 
 export interface LogLine {
   at: string
+  service: string | null
   level: string | null
   text: string
   trace_id: string | null
@@ -253,4 +254,59 @@ export interface BackupStatus {
   settings: { hour: number | null, keep: number }
   backups: { name: string, created_at: string, items: BackupItem[] }[]
   running: boolean
+}
+
+export type PanelKind = 'line' | 'stat' | 'table' | 'logs' | 'text'
+export type DataSource = 'prometheus' | 'loki'
+export type Unit = 'number' | 'percent' | 'ratio' | 'bytes' | 'bytes_per_second' | 'seconds' | 'state'
+
+export interface PanelQuery {
+  expression: string
+  label: string
+  unit: Unit
+  warn_at: number | null
+  critical_at: number | null
+}
+
+export interface Panel {
+  title: string
+  kind: PanelKind
+  description: string
+  source: DataSource
+  width: 3 | 4 | 6 | 8 | 12
+  height: 120 | 240 | 400
+  queries: PanelQuery[]
+  text: string
+}
+
+export interface DashboardVariable {
+  name: string
+  title: string
+  kind: 'label' | 'text'
+  source: DataSource
+  field: string
+  selector: string
+}
+
+export interface DashboardContent {
+  variables: DashboardVariable[]
+  panels: Panel[]
+}
+
+export interface DashboardSummary {
+  id: string
+  name: string
+  description: string
+  built_in: boolean
+}
+
+export interface Dashboard extends DashboardSummary {
+  content: DashboardContent
+}
+
+export interface PanelData {
+  series: { label: string, query: number, points: [number, number | null][] }[]
+  rows: { labels: Record<string, string>, values: (number | null)[] }[]
+  lines: LogLine[]
+  truncated: boolean
 }

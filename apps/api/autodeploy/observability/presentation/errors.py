@@ -5,4 +5,8 @@ from autodeploy.observability.core.application.exceptions import ObservabilityEr
 ERROR_STATUS: dict[StrEnum, int] = {
     ObservabilityErrorCode.NOT_INSTALLED: 409,
     ObservabilityErrorCode.STACK_FAILED: 502,
+    ObservabilityErrorCode.INVALID_PANEL_QUERY: 400,
+    ObservabilityErrorCode.DASHBOARD_NOT_FOUND: 404,
+    ObservabilityErrorCode.DASHBOARD_NAME_TAKEN: 409,
+    ObservabilityErrorCode.DASHBOARD_IS_BUILT_IN: 409,
 }

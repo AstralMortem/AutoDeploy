@@ -1,0 +1,565 @@
+[
+  {
+    "id": "00000000-0000-7000-8000-000000000001",
+    "name": "Applications",
+    "description": "Every application side by side. An empty cell means it does not report that metric.",
+    "content": {
+      "variables": [
+        {
+          "name": "env",
+          "title": "Environment",
+          "kind": "label",
+          "source": "prometheus",
+          "field": "env",
+          "selector": "up{service!=\"\"}"
+        }
+      ],
+      "panels": [
+        {
+          "title": "All applications, last 5 minutes",
+          "kind": "table",
+          "description": "",
+          "source": "prometheus",
+          "width": 12,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "max by (service) (up{env=~\"$env\", service!=\"\"})",
+              "label": "Metrics",
+              "unit": "state",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "sum by (service) (rate(http_requests_total{env=~\"$env\"}[5m]))",
+              "label": "Requests/s",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "sum by (service) (rate(http_requests_total{env=~\"$env\", status=~\"5.*\"}[5m])) / clamp_min(sum by (service) (rate(http_requests_total{env=~\"$env\"}[5m])), 0.0001)",
+              "label": "5xx",
+              "unit": "ratio",
+              "warn_at": 0.01,
+              "critical_at": 0.05
+            },
+            {
+              "expression": "histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_highr_seconds_bucket{env=~\"$env\"}[5m])))",
+              "label": "p95",
+              "unit": "seconds",
+              "warn_at": 0.5,
+              "critical_at": 1
+            },
+            {
+              "expression": "max by (service) (sum by (service, pool) (pool_connections{env=~\"$env\", state=\"in_use\"}) / sum by (service, pool) (pool_connections{env=~\"$env\", state=\"max\"}))",
+              "label": "Busiest pool",
+              "unit": "ratio",
+              "warn_at": 0.7,
+              "critical_at": 0.9
+            },
+            {
+              "expression": "max by (service) (event_loop_lag_seconds{env=~\"$env\"})",
+              "label": "Loop lag",
+              "unit": "seconds",
+              "warn_at": 0.05,
+              "critical_at": 0.2
+            },
+            {
+              "expression": "sum by (service) (rate(celery_task_duration_seconds_count{env=~\"$env\"}[5m])) * 60",
+              "label": "Tasks/min",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "sum by (service) (rate(celery_task_total{env=~\"$env\", state=\"FAILURE\"}[5m])) / clamp_min(sum by (service) (rate(celery_task_duration_seconds_count{env=~\"$env\"}[5m])), 0.0001)",
+              "label": "Task failures",
+              "unit": "ratio",
+              "warn_at": 0.01,
+              "critical_at": 0.1
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Requests per second",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (service) (rate(http_requests_total{env=~\"$env\"}[$__rate_interval]))",
+              "label": "{{service}}",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Failed requests (5xx)",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (service) (rate(http_requests_total{env=~\"$env\", status=~\"5.*\"}[$__rate_interval])) / clamp_min(sum by (service) (rate(http_requests_total{env=~\"$env\"}[$__rate_interval])), 0.0001)",
+              "label": "{{service}}",
+              "unit": "ratio",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Response time, 95th percentile",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_highr_seconds_bucket{env=~\"$env\"}[$__rate_interval])))",
+              "label": "{{service}}",
+              "unit": "seconds",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Event loop lag",
+          "kind": "line",
+          "description": "High when blocking code runs in the async loop.",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "max by (service) (event_loop_lag_seconds{env=~\"$env\"})",
+              "label": "{{service}}",
+              "unit": "seconds",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Connection pools in use",
+          "kind": "line",
+          "description": "At 100% requests wait for a connection.",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (service, pool) (pool_connections{env=~\"$env\", state=\"in_use\"}) / sum by (service, pool) (pool_connections{env=~\"$env\", state=\"max\"})",
+              "label": "{{service}} {{pool}}",
+              "unit": "ratio",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Celery tasks per second",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (service) (rate(celery_task_duration_seconds_count{env=~\"$env\"}[$__rate_interval]))",
+              "label": "{{service}}",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Error lines",
+          "kind": "line",
+          "description": "",
+          "source": "loki",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (service) (count_over_time({service=~\".+\", env=~\"$env\", level=~\"(?i)error|critical|fatal\"} [$__rate_interval]))",
+              "label": "{{service}}",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Newest error lines",
+          "kind": "logs",
+          "description": "",
+          "source": "loki",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "{service=~\".+\", env=~\"$env\", level=~\"(?i)error|critical|fatal\"}",
+              "label": "",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": "00000000-0000-7000-8000-000000000002",
+    "name": "Containers",
+    "description": "What docker stats shows, with history.",
+    "content": {
+      "variables": [
+        {
+          "name": "service",
+          "title": "Service",
+          "kind": "label",
+          "source": "prometheus",
+          "field": "service",
+          "selector": "container_memory_working_set_bytes{job=\"integrations/cadvisor\"}"
+        }
+      ],
+      "panels": [
+        {
+          "title": "Running containers",
+          "kind": "table",
+          "description": "",
+          "source": "prometheus",
+          "width": 12,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (name, service) (rate(container_cpu_usage_seconds_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval])) * 100",
+              "label": "CPU",
+              "unit": "percent",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "sum by (name, service) (container_memory_working_set_bytes{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"})",
+              "label": "Memory",
+              "unit": "bytes",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "sum by (name, service) (container_spec_memory_limit_bytes{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"} > 0)",
+              "label": "Limit",
+              "unit": "bytes",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "100 * sum by (name, service) (container_memory_working_set_bytes{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}) / sum by (name, service) (container_spec_memory_limit_bytes{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"} > 0)",
+              "label": "Of limit",
+              "unit": "percent",
+              "warn_at": 75,
+              "critical_at": 90
+            },
+            {
+              "expression": "sum by (name, service) (rate(container_network_receive_bytes_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval]))",
+              "label": "Net in",
+              "unit": "bytes_per_second",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "sum by (name, service) (rate(container_network_transmit_bytes_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval]))",
+              "label": "Net out",
+              "unit": "bytes_per_second",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "sum by (name, service) (rate(container_fs_reads_bytes_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval]))",
+              "label": "Read",
+              "unit": "bytes_per_second",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "sum by (name, service) (rate(container_fs_writes_bytes_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval]))",
+              "label": "Write",
+              "unit": "bytes_per_second",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "CPU (100% is one core)",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (service) (rate(container_cpu_usage_seconds_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval])) * 100",
+              "label": "{{service}}",
+              "unit": "percent",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Memory",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (service) (container_memory_working_set_bytes{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"})",
+              "label": "{{service}}",
+              "unit": "bytes",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Network, sent below zero",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (service) (rate(container_network_receive_bytes_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval]))",
+              "label": "{{service}} in",
+              "unit": "bytes_per_second",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "-sum by (service) (rate(container_network_transmit_bytes_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval]))",
+              "label": "{{service}} out",
+              "unit": "bytes_per_second",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Disk, written below zero",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 6,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (service) (rate(container_fs_reads_bytes_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval]))",
+              "label": "{{service}} read",
+              "unit": "bytes_per_second",
+              "warn_at": null,
+              "critical_at": null
+            },
+            {
+              "expression": "-sum by (service) (rate(container_fs_writes_bytes_total{job=\"integrations/cadvisor\", name!=\"\", service=~\"$service\"}[$__rate_interval]))",
+              "label": "{{service}} write",
+              "unit": "bytes_per_second",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": "00000000-0000-7000-8000-000000000003",
+    "name": "Logs",
+    "description": "Log lines of all applications. Kept for three days.",
+    "content": {
+      "variables": [
+        {
+          "name": "service",
+          "title": "Service",
+          "kind": "label",
+          "source": "loki",
+          "field": "service",
+          "selector": ""
+        },
+        {
+          "name": "env",
+          "title": "Environment",
+          "kind": "label",
+          "source": "loki",
+          "field": "env",
+          "selector": ""
+        },
+        {
+          "name": "level",
+          "title": "Level",
+          "kind": "label",
+          "source": "loki",
+          "field": "level",
+          "selector": ""
+        },
+        {
+          "name": "search",
+          "title": "Search",
+          "kind": "text",
+          "source": "prometheus",
+          "field": "",
+          "selector": ""
+        }
+      ],
+      "panels": [
+        {
+          "title": "Lines by level",
+          "kind": "line",
+          "description": "",
+          "source": "loki",
+          "width": 12,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum by (level) (count_over_time({service=~\".+\", service=~\"$service\", env=~\"$env\", level=~\"$level\"} |~ \"(?i)$search\" [$__rate_interval]))",
+              "label": "{{level}}",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Lines",
+          "kind": "logs",
+          "description": "",
+          "source": "loki",
+          "width": 12,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "{service=~\".+\", service=~\"$service\", env=~\"$env\", level=~\"$level\"} |~ \"(?i)$search\"",
+              "label": "",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": "00000000-0000-7000-8000-000000000004",
+    "name": "Monitoring stack",
+    "description": "Whether monitoring itself works.",
+    "content": {
+      "variables": [],
+      "panels": [
+        {
+          "title": "Components",
+          "kind": "stat",
+          "description": "",
+          "source": "prometheus",
+          "width": 12,
+          "height": 120,
+          "queries": [
+            {
+              "expression": "up{job=~\"prometheus|loki|tempo|alloy|grafana|pyroscope|node\"}",
+              "label": "{{job}}",
+              "unit": "state",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Log lines stored per second",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 4,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum(rate(loki_distributor_lines_received_total[$__rate_interval]))",
+              "label": "lines",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Metric samples stored per second",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 4,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum(rate(prometheus_tsdb_head_samples_appended_total[$__rate_interval]))",
+              "label": "samples",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        },
+        {
+          "title": "Spans stored per second",
+          "kind": "line",
+          "description": "",
+          "source": "prometheus",
+          "width": 4,
+          "height": 240,
+          "queries": [
+            {
+              "expression": "sum(rate(tempo_distributor_spans_received_total[$__rate_interval]))",
+              "label": "spans",
+              "unit": "number",
+              "warn_at": null,
+              "critical_at": null
+            }
+          ],
+          "text": ""
+        }
+      ]
+    }
+  }
+]

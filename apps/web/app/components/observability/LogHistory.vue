@@ -13,7 +13,7 @@ const { data, error } = await useApi<LogLine[]>(`/applications/${props.appId}/te
   }))
 })
 const lines = computed(() => (data.value ?? []).map(line => ({
-  prefix: new Date(line.at).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+  prefix: formatMoment(line.at),
   text: line.text
 })))
 </script>

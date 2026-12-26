@@ -4,6 +4,7 @@ from autodeploy.deployments.infrastructure import orm as deployments
 from autodeploy.github.infrastructure import orm as github
 from autodeploy.identity.infrastructure import orm as identity
 from autodeploy.networking.infrastructure import orm as networking
+from autodeploy.observability.infrastructure import orm as observability
 from autodeploy.operations.infrastructure import orm as operations
 from autodeploy.projects.infrastructure import orm as projects
 from autodeploy.resources.infrastructure import orm as resources
@@ -17,6 +18,7 @@ __all__ = [
     "identity",
     "jobs",
     "networking",
+    "observability",
     "operations",
     "projects",
     "resources",

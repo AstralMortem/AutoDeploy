@@ -1,6 +1,6 @@
 export function formatBytes(value: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  const step = value > 0 ? Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1) : 0
+  const step = value >= 1 ? Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1) : 0
   return `${(value / 1024 ** step).toFixed(step > 1 ? 1 : 0)} ${units[step]}`
 }
 
@@ -22,4 +22,8 @@ export function formatAgo(date: string): string {
 
 export function formatTime(date: string): string {
   return new Date(date).toLocaleString()
+}
+
+export function formatMoment(date: string): string {
+  return new Date(date).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }

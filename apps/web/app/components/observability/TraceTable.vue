@@ -88,7 +88,7 @@ const depths = computed(() => {
       v-model:open="isOpen"
       :title="selected?.name"
       :description="selected?.id"
-      :ui="{ content: 'max-w-3xl' }"
+      :ui="{ content: 'sm:max-w-3xl' }"
     >
       <template #body>
         <ol class="space-y-2 text-sm">

@@ -1,11 +1,23 @@
 from typing import Annotated
 
-from autodeploy.observability.core.application.handlers import (
+from autodeploy.observability.core.application.handlers.dashboards import (
+    CreateDashboardCommandHandler,
+    DeleteDashboardCommandHandler,
+    GetDashboardQueryHandler,
+    ListDashboardsQueryHandler,
+    ListValuesQueryHandler,
+    PreviewPanelQueryHandler,
+    PreviewValuesQueryHandler,
+    QueryPanelQueryHandler,
+    UpdateDashboardCommandHandler,
+)
+from autodeploy.observability.core.application.handlers.telemetry import (
     GetMetricsQueryHandler,
     GetTraceQueryHandler,
     SearchLogsQueryHandler,
     SearchTracesQueryHandler,
 )
+from autodeploy.observability.infrastructure.built_in import built_in_dashboards
 from autodeploy.observability.infrastructure.telemetry import GrafanaTelemetry
 from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.presentation.http.wiring import provide
@@ -26,3 +38,32 @@ SearchTraces = Annotated[
     SearchTracesQueryHandler, provide(lambda: SearchTracesQueryHandler(SAUnitOfWork(), _telemetry()))
 ]
 GetTrace = Annotated[GetTraceQueryHandler, provide(lambda: GetTraceQueryHandler(_telemetry()))]
+ListDashboards = Annotated[
+    ListDashboardsQueryHandler,
+    provide(lambda: ListDashboardsQueryHandler(SAUnitOfWork(), built_in_dashboards())),
+]
+GetDashboard = Annotated[
+    GetDashboardQueryHandler, provide(lambda: GetDashboardQueryHandler(SAUnitOfWork(), built_in_dashboards()))
+]
+CreateDashboard = Annotated[
+    CreateDashboardCommandHandler,
+    provide(lambda: CreateDashboardCommandHandler(SAUnitOfWork(), built_in_dashboards())),
+]
+UpdateDashboard = Annotated[
+    UpdateDashboardCommandHandler,
+    provide(lambda: UpdateDashboardCommandHandler(SAUnitOfWork(), built_in_dashboards())),
+]
+DeleteDashboard = Annotated[
+    DeleteDashboardCommandHandler,
+    provide(lambda: DeleteDashboardCommandHandler(SAUnitOfWork(), built_in_dashboards())),
+]
+QueryPanel = Annotated[
+    QueryPanelQueryHandler,
+    provide(lambda: QueryPanelQueryHandler(SAUnitOfWork(), built_in_dashboards(), _telemetry())),
+]
+ListValues = Annotated[
+    ListValuesQueryHandler,
+    provide(lambda: ListValuesQueryHandler(SAUnitOfWork(), built_in_dashboards(), _telemetry())),
+]
+PreviewPanel = Annotated[PreviewPanelQueryHandler, provide(lambda: PreviewPanelQueryHandler(_telemetry()))]
+PreviewValues = Annotated[PreviewValuesQueryHandler, provide(lambda: PreviewValuesQueryHandler(_telemetry()))]

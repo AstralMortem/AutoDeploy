@@ -61,6 +61,29 @@ Applications deployed before the stack was added get their `OTEL_*` variables wi
 For alerts in Telegram, choose the contact point `telegram` once in Grafana under **Alerting > Notification
 policies**. In GlitchTip, add the webhook `http://telegram-bot:8080/glitchtip` to a project's alerts.
 
+## Dashboards in the panel
+
+**Monitoring** shows dashboards without Grafana. Four come with AutoDeploy: Applications, Containers, Logs and
+Monitoring stack. They cannot be changed, because an upgrade may replace them; **Duplicate** makes a copy that can.
+
+Everybody who can sign in sees every dashboard, so also the logs of every project. Only administrators can edit:
+other users run saved queries only. Dashboards are in AutoDeploy's database, and so in its backups.
+
+| Panel | Query |
+|---|---|
+| Line chart, current values, table | PromQL, or LogQL that counts lines. A table has one column per query |
+| Log lines | one LogQL query; the newest 1000 lines |
+| Text | none |
+
+- **Variables** are filters above the dashboard. Use them as a regular expression: `up{env=~"$env"}`. Nothing chosen
+  matches everything. Loki needs one filter that cannot be empty: `{service=~".+", env=~"$env"}`.
+- `$__rate_interval` is a window that fits the time range: `rate(http_requests_total[$__rate_interval])`.
+  `$__range` is the whole range.
+- **Name** is the text in the legend; `{{service}}` puts in a label.
+
+A chart shows at most 30 lines and a table 500 rows. The four dashboards are in
+`apps/api/autodeploy/observability/infrastructure/built_in.json`.
+
 ## What an application gets
 
 | Signal | What to do |
@@ -88,7 +111,7 @@ values, such as trace ids, is structured metadata. The deployment and commit are
 
 ## Change it
 
-- **Dashboards:** export the JSON from Grafana into `observability/grafana/dashboards/shared/` or
+- **Grafana dashboards** (separate from those in the panel): export the JSON from Grafana into `observability/grafana/dashboards/shared/` or
   `apps/<name>/`. It loads within 30 seconds. An edit made only in Grafana is lost with the next change of the file.
 - **Anything else** in `observability/`: `sudo ./scripts/observability.sh up` recreates the containers when a file changed.
 - `make observability` checks every configuration with the images that run it.
@@ -97,7 +120,7 @@ values, such as trace ids, is structured metadata. The deployment and commit are
 
 | Problem | Look at |
 |---|---|
-| Any signal | `docker logs obs-alloy`; dashboard **Stack Health** |
+| Any signal | `docker logs obs-alloy`; dashboard **Monitoring stack** |
 | No logs | does the application write to stdout? In Grafana: `{service="<project>-<app>"}` |
 | No metrics | is the metrics port set, and does the application listen on `0.0.0.0`? In Grafana: `up{service="..."}` |
 | No traces | deployed since the stack was added? Traces appear after about 30 seconds |

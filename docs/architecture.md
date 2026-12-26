@@ -59,7 +59,7 @@ Docker's default address pools allow roughly 30 bridge networks; `install.sh` wi
 | `deployments` | state machine, builds, logs, rollback |
 | `networking` | domains, Traefik files, Cloudflare |
 | `github` | App, installations, webhooks, previews |
-| `observability` | Loki / Prometheus / Tempo queries |
+| `observability` | Loki / Prometheus / Tempo queries, dashboards |
 | `operations` | backups, audit, events, cleanup |
 
 Every module has the same three folders:
