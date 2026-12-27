@@ -56,7 +56,7 @@ async function submit() {
           variant="subtle"
           icon="i-lucide-triangle-alert"
           title="Settings changed in the panel are overwritten"
-          description="The file decides the settings of the applications it lists. Stopped ones start again. Databases keep their data, and nothing is deleted."
+          description="The file decides the settings of the applications, dashboards and alert rules it lists. Stopped ones start again. Databases keep their data, and nothing is deleted."
         />
         <UButton
           type="submit"

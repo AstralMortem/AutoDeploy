@@ -4,11 +4,12 @@ from typing import Protocol
 from autodeploy.github.core.application.queries import CommitDTO, RepositoryDTO
 from autodeploy.github.core.domain.entities import Installation
 from autodeploy.github.core.domain.repository import IInstallationRepository, IWebhookEventRepository
+from autodeploy.observability.core.application.ports import IObservabilityUnitOfWork
 from autodeploy.projects.core.application.ports import IProjectsUnitOfWork
 from autodeploy.resources.core.application.ports import IResourcesUnitOfWork
 
 
-class IGitHubUnitOfWork(IProjectsUnitOfWork, IResourcesUnitOfWork, Protocol):
+class IGitHubUnitOfWork(IProjectsUnitOfWork, IResourcesUnitOfWork, IObservabilityUnitOfWork, Protocol):
     @property
     def installations(self) -> IInstallationRepository: ...
     @property

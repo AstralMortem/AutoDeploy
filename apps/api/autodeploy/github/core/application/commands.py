@@ -3,6 +3,7 @@ from typing import Any
 
 from autodeploy.deployments.core.domain.ids import DeploymentID
 from autodeploy.github.core.domain.entities import DeliveryID, Installation
+from autodeploy.observability.core.application.commands import CreateDashboardCommand, SaveAlertRuleCommand
 from autodeploy.projects.core.application.commands import VariableInput
 from autodeploy.projects.core.domain.ids import EnvironmentID
 from autodeploy.projects.core.domain.value_objects import AppConfig
@@ -128,6 +129,9 @@ class BlueprintApplication:
 class BlueprintContent:
     services: dict[str, ResourceKind]
     applications: list[BlueprintApplication]
+    # Named as in the file. $project in them is replaced.
+    dashboards: list[CreateDashboardCommand]
+    rules: list[SaveAlertRuleCommand]
 
 
 @dataclass(slots=True, frozen=True)

@@ -36,7 +36,7 @@ no destructive cleanup without a dependency check.
 | 16 Errors in the panel, with an own receiver for Sentry SDKs | `phase/16-errors` | done (tried with the Python, Node and browser SDKs through Traefik, not on a server) |
 | 17 Alert rules and channels in the panel; Grafana is optional | `phase/17-alerts` | done (rules tried against real Prometheus and Loki with generated data; not on a server, nor with real Slack or Telegram) |
 | 18 Grafana and GlitchTip removed; friendlier scripts | `phase/18-remove-grafana` | done (install, upgrade, backup, restore and uninstall ran as root in an Ubuntu container against a real Docker; not on a server, and installing Docker itself was not tried) |
-| 19 Dashboards and alerts in `autodeploy.yaml` | none | planned |
+| 19 Dashboards and alerts in `autodeploy.yaml` | `phase/19-monitoring-in-yaml` | done (not yet tried against real GitHub) |
 
 ## What changed from the original plan, and why
 

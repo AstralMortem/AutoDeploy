@@ -61,18 +61,91 @@ All are optional. An application without a `port` is a worker: it gets no domain
 | `secrets` | `[]` | names only. Applications that use the same name get the same value |
 | `domains` | `[]` | in addition to the generated one |
 
+## Dashboards and alerts
+
+Optional, and shown under **Monitoring** and **Alerts**. They need the [observability stack](observability.md).
+
+```yaml
+applications:
+  api:
+    port: 8000
+    metrics_port: 8000
+
+dashboards:
+  Overview:
+    description: How the shop is doing
+    variables:
+      - { name: env, title: Environment, field: env, selector: 'up{service="$project-api"}' }
+    panels:
+      - title: Requests per second
+        queries:
+          - expression: sum by (status) (rate(http_requests_total{service="$project-api", env=~"$env"}[$__rate_interval]))
+            label: "{{status}}"
+      - title: Errors in the logs
+        kind: logs
+        source: loki
+        width: 12
+        queries:
+          - expression: '{service="$project-api", env=~"$env", level="error"}'
+
+alerts:
+  Orders fail:
+    expression: sum(rate(orders_failed_total{service="$project-api", env="production"}[5m]))
+    threshold: 0.1
+    minutes: 10
+    severity: critical
+    description: Look at the payment provider first
+```
+
+- **`$project-api`** is the application `api` in metrics, logs and traces: their `service` label has the project's name in
+  front. The project is named when it is created, so the file cannot know it.
+- They belong to the project, not to one environment. Choose the environment with the label `env`, as above.
+- In the panel their names start with the project's name: `shop: Overview`. So two projects never share one, and after
+  renaming a project the next **Recreate from file** makes new ones.
+- **Only an administrator can create or change them**, because a query can read the logs of every project. When somebody
+  else applies the file, they are left out and the panel says so.
+- The queries themselves are not checked. One that does not work shows its error in the panel, or under **Alerts > Rules**.
+
+Settings of a panel:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `title` | required | |
+| `kind` | `line` | `line`, `stat` (current values), `table`, `logs`, `text` |
+| `source` | `prometheus` | or `loki` |
+| `queries` | `[]` | up to 12 of `expression`, `label`, `unit`, `warn_at`, `critical_at` |
+| `text`, `description` | none | the first is for `kind: text` |
+| `width`, `height` | `6`, `240` | 3, 4, 6, 8 or 12 of 12 columns; 120, 240 or 400 pixels |
+
+A variable has `name`, `title`, `kind` (`label` or `text`), `source`, `field` (the label whose values are offered) and
+`selector`. How queries use them: [Dashboards in the panel](observability.md#dashboards-in-the-panel).
+
+Settings of an alert:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `expression`, `threshold` | required | |
+| `source` | `prometheus` | or `loki` |
+| `above` | `true` | `false`: values below the threshold are the bad ones |
+| `minutes` | `5` | how long, before anybody is told |
+| `severity` | `warning` | or `critical` |
+| `unit` | `number` | also `percent`, `ratio`, `bytes`, `bytes_per_second`, `seconds`, `state`; the same for panels |
+| `description` | none | what to do about it; part of the message |
+| `enabled` | `true` | |
+
 ## Apply changes to the file
 
 In the project, press **Recreate from file**. It reads the file again and shows what it describes. Then it:
 
 - sets every application in the file to exactly what the file says. Settings changed in the panel are overwritten,
   and settings missing in the file get their defaults;
+- does the same with the dashboards and alert rules in the file, if you are an administrator;
 - adds new applications, services, variables and domains, and asks for secrets that have no value yet;
 - deploys every application in the file again, also stopped ones.
 
 Databases, caches and queues keep their data. Nothing is deleted: what you remove from the file, or added by hand,
-stays until you delete it in the panel. The button also works for projects that were made by hand, and for other
-environments: pick another branch for staging, for example. Applications and services are matched by name, so
+stays until you delete it in the panel. That also holds for dashboards and alert rules of a deleted project. The button also works for projects that were made by hand, and for other
+environments: pick another branch for staging, for example. Everything is matched by name, so
 a renamed one is a new one.
 
 ## Good to know

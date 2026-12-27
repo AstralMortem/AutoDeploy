@@ -14,6 +14,9 @@ from autodeploy.github.core.application.commands import (
 from autodeploy.github.core.application.exceptions import InvalidBlueprint
 from autodeploy.github.core.application.handlers.blueprints import FILE
 from autodeploy.github.core.application.queries import EnvironmentContentDTO
+from autodeploy.observability.core.application.commands import CreateDashboardCommand, SaveAlertRuleCommand
+from autodeploy.observability.core.domain.alerts import RuleContent as DomainRuleContent
+from autodeploy.observability.presentation.schemas import DashboardContent, RuleContent
 from autodeploy.projects.core.application.commands import VariableInput
 from autodeploy.projects.core.domain.value_objects import STATIC_PORT
 from autodeploy.projects.core.domain.value_objects import AppConfig as DomainAppConfig
@@ -33,6 +36,7 @@ MAX_SIZE = 64 * 1024
 # Decided by the repository that was picked, or by `image`.
 _SOURCE = {"source", "installation_id", "repository", "git_url", "branch"}
 _Value = Annotated[str, Field(max_length=65536)]
+_Title = Annotated[str, Field(min_length=1, max_length=100)]
 
 
 class RepositoryRef(BaseModel):
@@ -87,11 +91,27 @@ class BlueprintApp(AppConfig):
         return DomainAppConfig.from_dict({**self.model_dump(), **source})
 
 
+class BlueprintDashboard(DashboardContent):
+    description: str = Field(default="", max_length=500)
+
+    @model_validator(mode="after")
+    def _own_variables(self) -> Self:
+        if any(variable.name == "project" for variable in self.variables):
+            raise ValueError("a variable cannot be named project: $project is the name of the project")
+        return self
+
+
+class BlueprintRule(RuleContent):
+    enabled: bool = True
+
+
 class Blueprint(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     services: dict[Name, ResourceKind] = Field(default={}, max_length=20)
     applications: dict[AppName, BlueprintApp] = Field(min_length=1, max_length=20)
+    dashboards: dict[_Title, BlueprintDashboard] = Field(default={}, max_length=10)
+    alerts: dict[_Title, BlueprintRule] = Field(default={}, max_length=50)
 
     @model_validator(mode="after")
     def _known_services(self) -> Self:
@@ -106,7 +126,8 @@ class Blueprint(BaseModel):
             raise InvalidBlueprint(f"{FILE} is larger than {MAX_SIZE // 1024} KB")
         try:
             # BaseLoader keeps every value as it is written (1.10, yes) and builds no objects.
-            result = cls.model_validate(yaml.load(content.decode(), yaml.BaseLoader))  # noqa: S506
+            data = yaml.load(content.decode(), yaml.BaseLoader)  # noqa: S506
+            result = cls.model_validate(data, extra="forbid")  # also in the schemas shared with the API
         except ValidationError as error:
             raise InvalidBlueprint(f"{FILE}: {explain(error)}") from None
         except (yaml.YAMLError, UnicodeDecodeError, RecursionError) as error:
@@ -118,6 +139,11 @@ class Blueprint(BaseModel):
                 raise InvalidBlueprint(f"{FILE}: applications.{name}: {error}") from None
             if application.domains and not config.port:
                 raise InvalidBlueprint(f"{FILE}: applications.{name}: domains need a port")
+        for name, dashboard in result.dashboards.items():
+            try:
+                dashboard.to_domain()
+            except DomainError as error:
+                raise InvalidBlueprint(f"{FILE}: dashboards.{name}: {error}") from None
         return result
 
     def missing_secrets(self, stored: EnvironmentContentDTO | None = None) -> list[str]:
@@ -139,13 +165,30 @@ class BlueprintIn(RepositoryRef):
     secrets: dict[VariableName, _Value] = Field(default={}, repr=False)
 
     def to_content(
-        self, blueprint: Blueprint, stored: EnvironmentContentDTO | None = None
+        self, blueprint: Blueprint, stored: EnvironmentContentDTO | None = None, *, is_admin: bool
     ) -> BlueprintContent:
+        """Queries of dashboards and rules can read the logs of every project, so only administrators
+        save them. For others these parts of the file are left out."""
         if missing := [name for name in blueprint.missing_secrets(stored) if not self.secrets.get(name)]:
             raise InvalidBlueprint(f"Enter a value for {', '.join(missing)}")
         return BlueprintContent(
             services=blueprint.services,
             applications=[self._application(name, item) for name, item in blueprint.applications.items()],
+            dashboards=[
+                CreateDashboardCommand(name=name, description=item.description, content=item.to_domain())
+                for name, item in blueprint.dashboards.items()
+                if is_admin
+            ],
+            rules=[
+                SaveAlertRuleCommand(
+                    rule_id=None,
+                    name=name,
+                    enabled=rule.enabled,
+                    content=DomainRuleContent.from_dict(rule.model_dump(exclude={"enabled"})),
+                )
+                for name, rule in blueprint.alerts.items()
+                if is_admin
+            ],
         )
 
     def _application(self, name: str, item: BlueprintApp) -> BlueprintApplication:
@@ -189,6 +232,8 @@ class BlueprintOut(Response):
 
     services: dict[str, ResourceKind]
     applications: list[BlueprintAppOut]
+    dashboards: list[str]
+    alerts: list[str]
     secrets: list[str]  # that need a value
     unmentioned: list[str]  # in the environment, but not in the file
 
@@ -212,6 +257,8 @@ class BlueprintOut(Response):
                 )
                 for name, item in blueprint.applications.items()
             ],
+            dashboards=list(blueprint.dashboards),
+            alerts=list(blueprint.alerts),
             secrets=blueprint.missing_secrets(stored),
             unmentioned=unmentioned,
         )

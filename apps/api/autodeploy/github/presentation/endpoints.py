@@ -32,6 +32,7 @@ from autodeploy.github.presentation.blueprint import (
     RepositoryRef,
 )
 from autodeploy.github.presentation.schemas import CodeIn, CommitOut, GitHubStatus, Manifest, RepositoryOut
+from autodeploy.identity.core.domain.enums import Role
 from autodeploy.identity.presentation.security import CurrentUser, current_user, require_admin
 from autodeploy.projects.core.domain.ids import EnvironmentID
 from autodeploy.shared.presentation.http.schemas import Repository
@@ -110,7 +111,7 @@ async def create_project(
     command = CreateFromBlueprintCommand(
         name=body.name,
         description=body.description,
-        content=body.to_content(await _read(reader, body)),
+        content=body.to_content(await _read(reader, body), is_admin=user.role == Role.ADMIN),
         created_by=user.email,
     )
     return CreatedProject(id=(await handler.handle(command)).value)
@@ -142,7 +143,7 @@ async def apply_blueprint(
     stored = await content.handle(GetEnvironmentContentQuery(id))
     command = ApplyBlueprintCommand(
         environment_id=id,
-        content=body.to_content(await _read(reader, body), stored),
+        content=body.to_content(await _read(reader, body), stored, is_admin=user.role == Role.ADMIN),
         created_by=user.email,
     )
     await handler.handle(command)

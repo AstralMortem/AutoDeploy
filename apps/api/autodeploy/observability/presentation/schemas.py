@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from autodeploy.observability.core.application.commands import (
     CreateDashboardCommand,
@@ -26,6 +26,9 @@ from autodeploy.observability.core.domain.value_objects import DashboardContent 
 from autodeploy.observability.core.domain.value_objects import DashboardVariable as DomainVariable
 from autodeploy.observability.core.domain.value_objects import Panel as DomainPanel
 from autodeploy.shared.presentation.http.schemas import Response
+
+# A file (autodeploy.yaml) has only strings, and Literal does not convert them.
+_from_text = BeforeValidator(lambda v: int(v) if isinstance(v, str) and v.isdecimal() else v)
 
 
 class Status(Response):
@@ -71,8 +74,8 @@ class Panel(Response):
     kind: PanelKind = PanelKind.LINE
     description: str = Field(default="", max_length=500)
     source: DataSource = DataSource.PROMETHEUS
-    width: Literal[3, 4, 6, 8, 12] = 6
-    height: Literal[120, 240, 400] = 240
+    width: Annotated[Literal[3, 4, 6, 8, 12], _from_text] = 6
+    height: Annotated[Literal[120, 240, 400], _from_text] = 240
     queries: list[PanelQuery] = Field(default=[], max_length=12)
     text: str = Field(default="", max_length=10_000)
 

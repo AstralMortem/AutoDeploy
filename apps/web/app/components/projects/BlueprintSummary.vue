@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import type { Blueprint } from '~/utils/types'
 
-defineProps<{ blueprint: Blueprint }>()
+const props = defineProps<{ blueprint: Blueprint }>()
+const isAdmin = useIsAdmin()
+const monitoring = computed(() => [
+  { icon: 'i-lucide-layout-dashboard', names: props.blueprint.dashboards, label: 'Dashboard' },
+  { icon: 'i-lucide-bell', names: props.blueprint.alerts, label: 'Alert rule' }
+].flatMap(({ names, ...rest }) => names.map(name => ({ name, ...rest }))))
 
 function describe(app: Blueprint['applications'][number]) {
   return [
@@ -39,7 +44,27 @@ function describe(app: Blueprint['applications'][number]) {
       <span class="font-medium text-highlighted">{{ app.name }}</span>
       <span class="text-muted">{{ describe(app) }}</span>
     </li>
+    <template v-if="isAdmin">
+      <li
+        v-for="item in monitoring"
+        :key="`${item.label} ${item.name}`"
+        class="flex items-center gap-2"
+      >
+        <UIcon
+          :name="item.icon"
+          class="shrink-0"
+        />
+        <span class="font-medium text-highlighted">{{ item.name }}</span>
+        <span class="text-muted">{{ item.label }}</span>
+      </li>
+    </template>
   </ul>
+  <p
+    v-if="monitoring.length && !isAdmin"
+    class="text-sm text-muted"
+  >
+    The file also has dashboards or alert rules. Only administrators can change those, so they are left out.
+  </p>
   <p
     v-if="blueprint.unmentioned.length"
     class="text-sm text-muted"

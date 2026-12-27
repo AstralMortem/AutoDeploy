@@ -24,6 +24,7 @@ from autodeploy.resources.infrastructure.providers import get_providers
 from autodeploy.shared.infrastructure.db.session import session_scope
 from autodeploy.shared.infrastructure.db.settings import SASettingsStore
 from autodeploy.shared.infrastructure.jobs import SAJobQueue
+from tests.conftest import ADMIN
 from tests.helpers import drain, make_app
 
 SECRET = "hook-secret"
@@ -389,6 +390,9 @@ async def test_blueprint_values_stay_as_written(client: httpx.AsyncClient, fake:
     assert (await client.get(f"/api/v1/applications/{app}")).json()["source"] == "image"
 
 
+WEB = "applications: {web: {image: 'nginx:alpine', port: 80}}"
+
+
 @pytest.mark.parametrize(
     ("text", "problem"),
     [
@@ -406,6 +410,10 @@ async def test_blueprint_values_stay_as_written(client: httpx.AsyncClient, fake:
         ("applications: {web: {health_path: /health}}", "needs a port"),
         ("applications: {web: {domains: [a.example.com]}}", "domains need a port"),
         ("applications: {web: {variables: {A: b}, secrets: [A]}}", "either a variable or a secret"),
+        (f"{WEB}\ndashboards: {{D: {{panels: [{{title: A, knd: stat}}]}}}}", "dashboards.D.panels.0.knd"),
+        (f"{WEB}\ndashboards: {{D: {{panels: [{{title: A}}]}}}}", "dashboards.D: A: add a query"),
+        (f"{WEB}\ndashboards: {{D: {{variables: [{{name: project, title: P, field: x}}]}}}}", "$project is"),
+        (f"{WEB}\nalerts: {{A: {{expression: up}}}}", "alerts.A.threshold"),
     ],
 )
 async def test_bad_blueprints(client: httpx.AsyncClient, fake: FakeGitHub, text: str, problem: str) -> None:
@@ -493,3 +501,63 @@ applications:
     fake.blueprint = "services: {db: redis}\napplications: {api: {port: 9000}}"
     response = await client.post(url, json=REF)
     assert response.status_code == 409 and "Use another name" in response.text
+
+
+async def test_monitoring_in_blueprint(client: httpx.AsyncClient, fake: FakeGitHub) -> None:
+    guide = (Path(__file__).parents[3] / "docs/autodeploy-yaml.md").read_text()
+    example = next(
+        text for text in re.findall(r"```yaml\n(.*?)```", guide, re.DOTALL) if "dashboards:" in text
+    )
+    fake.blueprint = example
+    found = (await client.get("/api/v1/github/blueprint", params=REF)).json()
+    assert (found["dashboards"], found["alerts"]) == (["Overview"], ["Orders fail"])
+
+    async def own() -> dict[str, Any]:
+        rows = (await client.get("/api/v1/dashboards")).json()
+        return {row["name"]: row["id"] for row in rows if not row["built_in"]}
+
+    async def rule() -> Any:
+        rules = (await client.get("/api/v1/alerts/rules")).json()["rules"]
+        return next(item for item in rules if item["name"] == "My Shop: Orders fail")
+
+    created = await client.post("/api/v1/github/projects", json={**REF, "name": "My Shop"})
+    assert created.status_code == 201, created.text
+    before = await own()
+    assert before.keys() == {"My Shop: Overview"}
+    url = f"/api/v1/dashboards/{before['My Shop: Overview']}"
+    content = (await client.get(url)).json()["content"]
+    assert content["variables"][0]["selector"] == 'up{service="my-shop-api"}'
+    assert 'service="my-shop-api", env=~"$env"' in content["panels"][0]["queries"][0]["expression"]
+    assert content["panels"][1]["width"] == 12
+    first = await rule()
+    assert 'service="my-shop-api"' in first["content"]["expression"]
+    assert (first["content"]["threshold"], first["content"]["severity"]) == (0.1, "critical")
+
+    # Another project with the same file gets its own.
+    other = await client.post("/api/v1/github/projects", json={**REF, "name": "other"})
+    assert other.status_code == 201, other.text
+    assert (await own()).keys() == {"My Shop: Overview", "other: Overview"}
+
+    # Applied again: replaced, not doubled.
+    project = (await client.get(f"/api/v1/projects/{created.json()['id']}")).json()
+    apply = f"/api/v1/github/environments/{project['environments'][0]['id']}/blueprint"
+    fake.blueprint = example.replace("threshold: 0.1", "threshold: 7\n    enabled: false")
+    assert (await client.post(apply, json=REF)).status_code == 202
+    second = await rule()
+    assert (second["id"], second["content"]["threshold"], second["enabled"]) == (first["id"], 7, False)
+    assert (await own())["My Shop: Overview"] == before["My Shop: Overview"]
+
+    long = "x" * 60
+    fake.blueprint = f"{WEB}\ndashboards: {{{long}: {{}}}}"
+    refused = await client.post(apply, json=REF)
+    assert refused.status_code == 409 and "shorter" in refused.text
+
+    # Queries can read everything, so a member's request changes no dashboards or rules.
+    member = {"email": "m@example.com", "password": ADMIN["password"]}
+    await client.post("/api/v1/users", json={**member, "role": "member"})
+    await client.post("/api/v1/auth/login", json=member)
+    fake.blueprint = example
+    assert (await client.post(apply, json=REF)).status_code == 202
+    assert (await rule())["content"]["threshold"] == 7
+    assert (await client.post("/api/v1/github/projects", json={**REF, "name": "third"})).status_code == 201
+    assert "third: Overview" not in await own()
