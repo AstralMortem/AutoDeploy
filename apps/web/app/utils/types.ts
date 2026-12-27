@@ -164,6 +164,8 @@ export type RepositoryRef = Pick<AppConfig, 'repository' | 'installation_id' | '
 export interface Blueprint {
   services: Record<string, ResourceKind>
   applications: { name: string, image: string | null, port: number | null, services: string[], domains: string[] }[]
+  dashboards: string[]
+  alerts: string[]
   secrets: string[]
   unmentioned: string[]
 }

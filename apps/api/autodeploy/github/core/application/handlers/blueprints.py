@@ -1,5 +1,10 @@
 """An environment described by a file in a repository. It is only read when somebody asks for it."""
 
+import json
+import re
+from dataclasses import replace
+from typing import Any
+
 from autodeploy.deployments.core.application.services import create_deployment
 from autodeploy.deployments.core.domain.enums import Trigger
 from autodeploy.github.core.application.commands import (
@@ -17,13 +22,16 @@ from autodeploy.github.core.application.queries import (
     ReadBlueprintQuery,
 )
 from autodeploy.networking.core.application.services import add_domain
+from autodeploy.observability.core.application.services import put_alert_rule, put_dashboard
+from autodeploy.observability.core.domain.alerts import RuleContent
+from autodeploy.observability.core.domain.value_objects import DashboardContent
 from autodeploy.projects.core.application.services import (
     create_application,
     create_project,
     get_environment,
     store_variable,
 )
-from autodeploy.projects.core.domain.entities import Application, Environment
+from autodeploy.projects.core.domain.entities import Application, Environment, Project
 from autodeploy.projects.core.domain.ids import ProjectID
 from autodeploy.resources.core.application.ports import Providers
 from autodeploy.resources.core.application.services import create_resource, link
@@ -32,6 +40,23 @@ from autodeploy.shared.core.application.handlers import CommandHandler, QueryHan
 from autodeploy.shared.core.application.ports.cipher import ICipher
 
 FILE = "autodeploy.yaml"
+MAX_DASHBOARD_NAME, MAX_RULE_NAME = 64, 100
+
+
+def _name(project: Project, name: str, longest: int) -> str:
+    """Dashboards and rules of all projects are in one list, so a file must not replace another project's."""
+    full = f"{project.name}: {name}"
+    if len(full) > longest:
+        raise BlueprintNotApplicable(f"{full}: this name may have {longest} characters. Use a shorter one")
+    return full
+
+
+def _fill(project: Project, content: dict[str, Any]) -> dict[str, Any]:
+    """$project-api becomes the name of the application api in telemetry. The prefix is safe in a query."""
+    prefix = project.service_prefix
+    text = re.sub(r"\$project\b(-?)", lambda m: prefix if m[1] else prefix[:-1], json.dumps(content))
+    filled: dict[str, Any] = json.loads(text)
+    return filled
 
 
 class ReadBlueprintQueryHandler(InstallationQueries, QueryHandler[ReadBlueprintQuery, bytes]):
@@ -99,6 +124,17 @@ class _BlueprintWork:
             await create_deployment(
                 self._uow, self._cipher, application, trigger=Trigger.MANUAL, created_by=created_by
             )
+        await self._monitor(environment.project, content)
+
+    async def _monitor(self, project: Project, content: BlueprintContent) -> None:
+        for item in content.dashboards:
+            filled = DashboardContent.from_dict(_fill(project, item.content.to_dict()))
+            name = _name(project, item.name, MAX_DASHBOARD_NAME)
+            await put_dashboard(self._uow, replace(item, name=name, content=filled))
+        for rule in content.rules:
+            condition = RuleContent.from_dict(_fill(project, rule.content.to_dict()))
+            name = _name(project, rule.name, MAX_RULE_NAME)
+            await put_alert_rule(self._uow, replace(rule, name=name, content=condition))
 
     async def _link(
         self, application: Application, resources: dict[str, Resource], uses: list[ServiceUse]

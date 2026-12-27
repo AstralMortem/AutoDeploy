@@ -26,6 +26,12 @@ class Project(IDEntity[ProjectID]):
     def describe(self, *, name: str, description: str) -> None:
         self.name, self.description = name, description
 
+    @property
+    def service_prefix(self) -> str:
+        """In front of the names of its applications in telemetry, where all projects share one namespace."""
+        slug = re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-")
+        return f"{slug}-" if slug else ""
+
 
 @dataclass(slots=True, eq=False)
 class Environment(IDEntity[EnvironmentID]):
@@ -97,9 +103,8 @@ class Application(IDEntity[ApplicationID]):
 
     @property
     def service_name(self) -> str:
-        """In telemetry, where all projects share one namespace."""
-        project = re.sub(r"[^a-z0-9]+", "-", self.environment.project.name.lower()).strip("-")
-        return f"{project}-{self.name}".lstrip("-")
+        """In telemetry."""
+        return f"{self.environment.project.service_prefix}{self.name}"
 
     @property
     def volume_names(self) -> dict[str, str]:

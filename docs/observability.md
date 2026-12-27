@@ -69,7 +69,8 @@ other users run saved queries only. Dashboards are in AutoDeploy's database, and
 - **Name** is the text in the legend; `{{service}}` puts in a label.
 
 A chart shows at most 30 lines and a table 500 rows. The four dashboards are in
-`apps/api/autodeploy/observability/infrastructure/built_in.json`.
+`apps/api/autodeploy/observability/infrastructure/built_in.json`. Those of a project, and its alert rules, can be kept in its
+repository: [autodeploy.yaml](autodeploy-yaml.md#dashboards-and-alerts).
 
 ## Alerts
 
