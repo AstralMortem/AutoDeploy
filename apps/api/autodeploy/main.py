@@ -46,6 +46,7 @@ def create_app() -> FastAPI:
             projects.router,
             resources.router,
             github.router,
+            github.catalog_router,
             networking.router,
             observability.router,
             operations.router,

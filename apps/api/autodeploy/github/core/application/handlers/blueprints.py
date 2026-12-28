@@ -251,11 +251,21 @@ class CreateFromBlueprintCommandHandler(
         return project.id
 
 
-class ApplyBlueprintCommandHandler(_BlueprintWork, CommandHandler[ApplyBlueprintCommand, None]):
-    async def handle(self, cmd: ApplyBlueprintCommand) -> None:
+class ApplyBlueprintCommandHandler(_BlueprintWork, CommandHandler[ApplyBlueprintCommand, ProjectID]):
+    async def handle(self, cmd: ApplyBlueprintCommand) -> ProjectID:
         async with self._uow:
             environment = await get_environment(self._uow.environments, cmd.environment_id)
             if environment.is_preview:
                 raise BlueprintNotApplicable("A preview is a copy of its environment. Apply the file there")
+            if cmd.only_new:
+                await self._refuse_existing(environment, cmd.content)
             await self._apply(environment, cmd.content, cmd.created_by)
             await self._uow.commit()
+        return environment.project.id
+
+    async def _refuse_existing(self, environment: Environment, content: BlueprintContent) -> None:
+        there = {item.name for item in await self._uow.resources.list_in(environment.id)}
+        there |= {item.name for item in await self._uow.applications.list_in([environment.id])}
+        if taken := there & {*content.services, *(item.name for item in content.applications)}:
+            names = ", ".join(sorted(taken))
+            raise BlueprintNotApplicable(f"{names} already exists in {environment.name}. Use another name")

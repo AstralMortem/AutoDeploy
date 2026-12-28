@@ -147,3 +147,4 @@ class ApplyBlueprintCommand(Command):
     environment_id: EnvironmentID
     content: BlueprintContent
     created_by: str
+    only_new: bool = False  # refuse instead of changing what is there

@@ -11,6 +11,7 @@ from autodeploy.shared.core.application.exceptions import (
 
 
 class GitHubErrorCode(StrEnum):
+    CATALOG_ENTRY_NOT_FOUND = auto()
     NOT_CONNECTED = auto()
     NO_PLATFORM_DOMAIN = auto()
     INVALID_STATE = auto()
@@ -58,6 +59,10 @@ class GitHubFailed(UpstreamFailed):
 
 class GitHubNotFound(GitHubFailed):
     """GitHub answered 404. It also does that for what the App may not see."""
+
+
+class CatalogEntryNotFound(NotFound):
+    code: StrEnum = GitHubErrorCode.CATALOG_ENTRY_NOT_FOUND
 
 
 class BlueprintNotFound(NotFound):

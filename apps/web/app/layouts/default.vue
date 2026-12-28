@@ -7,6 +7,7 @@ const isAdmin = useIsAdmin()
 const links = computed<NavigationMenuItem[]>(() => [
   { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: '/', exact: true },
   { label: 'Projects', icon: 'i-lucide-folder', to: '/projects' },
+  { label: 'Catalog', icon: 'i-lucide-store', to: '/catalog' },
   { label: 'Deployments', icon: 'i-lucide-rocket', to: '/deployments' },
   { label: 'Infrastructure', icon: 'i-lucide-server', to: '/infrastructure' },
   { label: 'Monitoring', icon: 'i-lucide-chart-line', to: '/monitoring' },

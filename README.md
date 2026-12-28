@@ -97,6 +97,7 @@ Celery needs one extra setting with the shared Redis: see [Celery with the share
 | Deploy a website without a Dockerfile | New application > Build: **Static site** |
 | Deploy only when some folders change | Application > **Settings** > *Only when these paths change* |
 | Apply a changed `autodeploy.yaml` | Project > **Recreate from file** |
+| Run Grafana, pgAdmin, WordPress, a database server… | **Catalog** > **Install** |
 | Fill a database with the data of another server | Project > the service > **Copy data** |
 | Run a command every night | Application > **Jobs** |
 | Preview pull requests | Project > pick a staging environment > *Create previews for pull requests* |

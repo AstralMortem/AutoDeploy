@@ -1,0 +1,300 @@
+# Ready applications. Everything but title, description, category, icon, website and login is the format of
+# autodeploy.yaml. $name is the name somebody chose. Every secret gets a random value.
+# Images are official ones, with the major version, so that a new deployment brings fixes but no surprises.
+
+postgres:
+  title: PostgreSQL
+  description: A server of its own. For just a database, "Add service" shares one server and has backups
+  category: Databases
+  icon: i-simple-icons-postgresql
+  website: https://www.postgresql.org
+  login: "Applications in this environment: postgresql://postgres:<POSTGRES_PASSWORD>@$name:5432/postgres"
+  applications:
+    $name:
+      image: postgres:18-alpine
+      strategy: recreate
+      volumes: [{ name: data, path: /var/lib/postgresql }]
+      secrets: [POSTGRES_PASSWORD]
+
+mysql:
+  title: MySQL
+  description: A server of its own. For just a database, "Add service" shares one server and has backups
+  category: Databases
+  icon: i-simple-icons-mysql
+  website: https://www.mysql.com
+  login: "Applications in this environment: mysql://root:<MYSQL_ROOT_PASSWORD>@$name:3306/app"
+  applications:
+    $name:
+      image: mysql:8.4
+      strategy: recreate
+      memory_mb: 768
+      volumes: [{ name: data, path: /var/lib/mysql }]
+      variables: { MYSQL_DATABASE: app }
+      secrets: [MYSQL_ROOT_PASSWORD]
+
+mariadb:
+  title: MariaDB
+  description: The community fork of MySQL, on a server of its own
+  category: Databases
+  icon: i-simple-icons-mariadb
+  website: https://mariadb.org
+  login: "Applications in this environment: mysql://root:<MARIADB_ROOT_PASSWORD>@$name:3306/app"
+  applications:
+    $name:
+      image: mariadb:12.3
+      strategy: recreate
+      volumes: [{ name: data, path: /var/lib/mysql }]
+      variables: { MARIADB_DATABASE: app }
+      secrets: [MARIADB_ROOT_PASSWORD]
+
+mongodb:
+  title: MongoDB
+  description: A document database on a server of its own. Needs a CPU with AVX
+  category: Databases
+  icon: i-simple-icons-mongodb
+  website: https://www.mongodb.com
+  login: "Applications in this environment: mongodb://root:<MONGO_INITDB_ROOT_PASSWORD>@$name:27017/app?authSource=admin"
+  applications:
+    $name:
+      image: mongo:8
+      strategy: recreate
+      memory_mb: 768
+      volumes: [{ name: data, path: /data/db }]
+      variables: { MONGO_INITDB_ROOT_USERNAME: root }
+      secrets: [MONGO_INITDB_ROOT_PASSWORD]
+
+redis:
+  title: Redis
+  description: A server of its own, without the key prefix that the shared one asks for
+  category: Databases
+  icon: i-simple-icons-redis
+  website: https://redis.io
+  login: "Applications in this environment: redis://:<REDIS_PASSWORD>@$name:6379/0"
+  applications:
+    $name:
+      image: redis:8-alpine
+      strategy: recreate
+      memory_mb: 256
+      start_command: exec docker-entrypoint.sh redis-server --requirepass "$REDIS_PASSWORD" --appendonly yes
+      volumes: [{ name: data, path: /data }]
+      secrets: [REDIS_PASSWORD]
+
+rabbitmq:
+  title: RabbitMQ
+  description: A message broker of its own, with its management page
+  category: Databases
+  icon: i-simple-icons-rabbitmq
+  website: https://www.rabbitmq.com
+  login: "The page: admin and RABBITMQ_DEFAULT_PASS. Applications in this environment: amqp://admin:<RABBITMQ_DEFAULT_PASS>@$name:5672"
+  applications:
+    $name:
+      image: rabbitmq:4.3-management-alpine
+      port: 15672
+      health_timeout: 180
+      strategy: recreate
+      volumes: [{ name: data, path: /var/lib/rabbitmq }]
+      # Its data belongs to the name of the node, which would change with every container.
+      variables: { RABBITMQ_DEFAULT_USER: admin, RABBITMQ_NODENAME: rabbit@localhost }
+      secrets: [RABBITMQ_DEFAULT_PASS]
+
+meilisearch:
+  title: Meilisearch
+  description: A search engine with an HTTP API
+  category: Databases
+  icon: i-simple-icons-meilisearch
+  website: https://www.meilisearch.com
+  login: "Applications in this environment: http://$name:7700 with the key MEILI_MASTER_KEY"
+  applications:
+    $name:
+      image: getmeili/meilisearch:v1
+      port: 7700
+      health_path: /health
+      strategy: recreate
+      volumes: [{ name: data, path: /meili_data }]
+      variables: { MEILI_ENV: production, MEILI_NO_ANALYTICS: "true" }
+      secrets: [MEILI_MASTER_KEY]
+
+s3:
+  title: S3 storage
+  description: Files behind the API of Amazon S3, with VersityGW
+  category: Databases
+  icon: i-lucide-cylinder
+  website: https://github.com/versity/versitygw
+  login: "Endpoint http://$name:7070 in this environment, access key admin, secret key ROOT_SECRET_KEY, region us-east-1"
+  applications:
+    $name:
+      image: versity/versitygw:v1.12.0
+      port: 7070
+      strategy: recreate
+      memory_mb: 256
+      start_command: exec versitygw posix /data
+      volumes: [{ name: data, path: /data }]
+      variables: { ROOT_ACCESS_KEY: admin }
+      secrets: [ROOT_SECRET_KEY]
+
+adminer:
+  title: Adminer
+  description: Look into PostgreSQL, MySQL and MariaDB databases in the browser
+  category: Tools
+  icon: i-simple-icons-adminer
+  website: https://www.adminer.org
+  login: "Log in with the connection details of a database in this environment. As the server enter postgres, mysql or the name of the application"
+  applications:
+    $name:
+      image: adminer:6
+      port: 8080
+      memory_mb: 256
+
+pgadmin:
+  title: pgAdmin
+  description: The administration tool of PostgreSQL
+  category: Tools
+  icon: i-simple-icons-postgresql
+  website: https://www.pgadmin.org
+  login: admin@example.com and PGADMIN_DEFAULT_PASSWORD
+  applications:
+    $name:
+      image: dpage/pgadmin4:9
+      port: 8080
+      health_path: /misc/ping
+      health_timeout: 180
+      strategy: recreate
+      volumes: [{ name: data, path: /var/lib/pgadmin }]
+      variables: { PGADMIN_DEFAULT_EMAIL: admin@example.com, PGADMIN_LISTEN_PORT: "8080" }
+      secrets: [PGADMIN_DEFAULT_PASSWORD]
+
+mailpit:
+  title: Mailpit
+  description: Catches the mail your applications send, and shows it instead of delivering it
+  category: Tools
+  icon: i-lucide-mail-open
+  website: https://mailpit.axllent.org
+  login: "The page: admin and UI_PASSWORD. SMTP for applications in this environment: $name, port 1025, no encryption, any login"
+  applications:
+    $name:
+      image: axllent/mailpit:v1
+      port: 8025
+      health_path: /livez
+      strategy: recreate
+      memory_mb: 256
+      start_command: MP_UI_AUTH="admin:$UI_PASSWORD" exec /mailpit
+      volumes: [{ name: data, path: /data }]
+      variables:
+        MP_DATABASE: /data/mailpit.db
+        MP_SMTP_AUTH_ACCEPT_ANY: "true"
+        MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      secrets: [UI_PASSWORD]
+
+gitea:
+  title: Gitea
+  description: Git repositories, issues and pull requests on your own server. Over HTTPS, not SSH
+  category: Tools
+  icon: i-simple-icons-gitea
+  website: https://about.gitea.com
+  login: The first person to register is the administrator. Do it right away
+  applications:
+    $name:
+      image: gitea/gitea:29
+      port: 3000
+      health_path: /api/healthz
+      health_timeout: 120
+      strategy: recreate
+      volumes: [{ name: data, path: /data }]
+      variables:
+        GITEA__database__DB_TYPE: sqlite3
+        GITEA__security__INSTALL_LOCK: "true"
+        GITEA__server__DISABLE_SSH: "true"
+
+grafana:
+  title: Grafana
+  description: Dashboards for data from almost anywhere
+  category: Monitoring
+  icon: i-simple-icons-grafana
+  website: https://grafana.com
+  login: admin and GF_SECURITY_ADMIN_PASSWORD
+  applications:
+    $name:
+      image: grafana/grafana:13.2.2
+      port: 3000
+      health_path: /api/health
+      health_timeout: 120
+      strategy: recreate
+      volumes: [{ name: data, path: /var/lib/grafana }]
+      secrets: [GF_SECURITY_ADMIN_PASSWORD]
+
+uptime-kuma:
+  title: Uptime Kuma
+  description: Checks whether your sites answer, and tells you when they do not
+  category: Monitoring
+  icon: i-simple-icons-uptimekuma
+  website: https://uptimekuma.org
+  login: The first visitor creates the administrator. Do it right away
+  applications:
+    $name:
+      image: louislam/uptime-kuma:2
+      port: 3001
+      health_timeout: 180
+      strategy: recreate
+      volumes: [{ name: data, path: /app/data }]
+      variables: { UPTIME_KUMA_DB_TYPE: sqlite }
+
+metabase:
+  title: Metabase
+  description: Questions and charts over your databases, for people who do not write SQL
+  category: Monitoring
+  icon: i-simple-icons-metabase
+  website: https://www.metabase.com
+  login: The first visitor creates the administrator. Do it right away
+  services: { $name-db: postgres }
+  applications:
+    $name:
+      image: metabase/metabase:v0.64-lts
+      port: 3000
+      health_path: /api/health
+      health_timeout: 600
+      memory_mb: 2048
+      cpus: 2
+      services: [{ name: $name-db, variable: MB_DB_CONNECTION_URI, scheme: postgres }]
+      secrets: [MB_ENCRYPTION_SECRET_KEY]
+
+n8n:
+  title: n8n
+  description: Automation by connecting services with each other
+  category: Applications
+  icon: i-simple-icons-n8n
+  website: https://n8n.io
+  login: The first visitor creates the owner. Do it right away
+  applications:
+    $name:
+      image: n8nio/n8n:2
+      port: 5678
+      health_path: /healthz
+      health_timeout: 180
+      strategy: recreate
+      memory_mb: 1024
+      volumes: [{ name: data, path: /home/node/.n8n }]
+      variables: { N8N_DIAGNOSTICS_ENABLED: "false", N8N_PROXY_HOPS: "1" }
+      secrets: [N8N_ENCRYPTION_KEY]
+
+wordpress:
+  title: WordPress
+  description: Sites and blogs. Uses the shared MySQL
+  category: Applications
+  icon: i-simple-icons-wordpress
+  website: https://wordpress.org
+  login: The first visitor creates the administrator. Do it right away
+  services: { $name-db: mysql }
+  applications:
+    $name:
+      image: wordpress:7
+      port: 80
+      health_timeout: 180
+      strategy: recreate
+      volumes: [{ name: files, path: /var/www/html }]
+      services: [{ name: $name-db }]
+      # It wants the address of the database in parts.
+      start_command: |
+        url=${DATABASE_URL#*://} login=${url%%@*} place=${url#*@}
+        export WORDPRESS_DB_USER=${login%%:*} WORDPRESS_DB_PASSWORD=${login#*:}
+        export WORDPRESS_DB_HOST=${place%%/*} WORDPRESS_DB_NAME=${place#*/}
+        exec docker-entrypoint.sh apache2-foreground
