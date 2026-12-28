@@ -191,6 +191,7 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
       <ResourceTable
         :key="environment.id"
         :environment-id="environment.id"
+        :readonly="!canEdit"
       />
     </template>
     <ProjectMembers

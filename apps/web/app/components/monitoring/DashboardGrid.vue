@@ -11,6 +11,12 @@ const { data: dashboards, error } = await useApi<DashboardSummary[]>('/dashboard
     variant="subtle"
     :title="errorMessage(error)"
   />
+  <UEmpty
+    v-else-if="!dashboards?.length"
+    icon="i-lucide-chart-line"
+    title="No dashboards for your projects"
+    description="Dashboards in the autodeploy.yaml of a project appear here. The metrics and logs of an application are on its page."
+  />
   <UPageGrid v-else>
     <UPageCard
       v-for="dashboard in dashboards"

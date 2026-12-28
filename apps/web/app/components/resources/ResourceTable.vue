@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Resource } from '~/utils/types'
 
-const props = defineProps<{ environmentId?: string }>()
+const props = defineProps<{ environmentId?: string, readonly?: boolean }>()
 const { data: resources, refresh } = await useApi<Resource[]>('/resources', { query: props.environmentId ? { environment_id: props.environmentId } : {} })
 usePolling(refresh, 5_000)
 
@@ -11,7 +11,7 @@ const columns = computed(() => [
   { accessorKey: 'status', header: 'Status' },
   { id: 'users', header: 'Used by' },
   { id: 'usage', header: 'Usage' },
-  { id: 'actions' }
+  ...(props.readonly ? [] : [{ id: 'actions' }])
 ])
 
 async function rotate(resource: Resource) {
