@@ -20,6 +20,9 @@ class IdentityErrorCode(StrEnum):
     TOO_MANY_LOGINS = auto()
     INVALID_SETUP_TOKEN = auto()
     ALREADY_SET_UP = auto()
+    API_TOKEN_NOT_FOUND = auto()
+    INVALID_API_TOKEN = auto()
+    READ_ONLY_API_TOKEN = auto()
 
 
 class UserNotFound(NotFound):
@@ -60,3 +63,15 @@ class InvalidSetupToken(Forbidden):
 
 class AlreadySetUp(Conflict):
     code: StrEnum = IdentityErrorCode.ALREADY_SET_UP
+
+
+class ApiTokenNotFound(NotFound):
+    code: StrEnum = IdentityErrorCode.API_TOKEN_NOT_FOUND
+
+
+class InvalidApiToken(Unauthorized):
+    code: StrEnum = IdentityErrorCode.INVALID_API_TOKEN
+
+
+class ReadOnlyApiToken(Forbidden):
+    code: StrEnum = IdentityErrorCode.READ_ONLY_API_TOKEN

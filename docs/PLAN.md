@@ -37,6 +37,7 @@ no destructive cleanup without a dependency check.
 | 17 Alert rules and channels in the panel; Grafana is optional | `phase/17-alerts` | done (rules tried against real Prometheus and Loki with generated data; not on a server, nor with real Slack or Telegram) |
 | 18 Grafana and GlitchTip removed; friendlier scripts | `phase/18-remove-grafana` | done (install, upgrade, backup, restore and uninstall ran as root in an Ubuntu container against a real Docker; not on a server, and installing Docker itself was not tried) |
 | 19 Dashboards and alerts in `autodeploy.yaml` | `phase/19-monitoring-in-yaml` | done (not yet tried against real GitHub) |
+| 20 API tokens and MCP server | `phase/20-api-tokens-mcp` | done (tried with Claude Code against the production image; not on a server or behind HTTPS) |
 
 ## What changed from the original plan, and why
 
@@ -91,6 +92,25 @@ Each phase ends with passing tests and an `--no-ff` merge into `main`.
 8. **Advanced GitHub** - PR previews with own resources and expiry, watch paths, Checks API.
 9. **Operations** - backup/restore with key, schedule and retention, upgrade, audit log, events,
    disk/health/certificate alerts, cleanup.
+
+### Phase 20: API tokens and MCP server
+
+1. **Tokens** belong to `identity`: table `api_tokens` with name, SHA-256 of the token, owner, read-only flag, optional
+   expiry and last use. Shown once, `ad_` in front so that secret scanners can find it. A token acts as its owner with the
+   owner's current role; deleting the user deletes it.
+2. **API access**: `Authorization: Bearer ad_...` works on every `/api/v1` endpoint that accepted a session, in the one place
+   that decides who is calling (`identity/presentation/security.py`). A read-only token cannot use POST, PUT, PATCH or
+   DELETE. Tokens, passwords, sign-out and changes to users need a browser session, so a leaked token
+   cannot make access that outlives it.
+   The audit log names the token. `GET /deployments/{id}/logs` returns log lines without a stream.
+3. **MCP** at `/mcp` (streamable HTTP, stateless) with FastMCP. The tools are generated from the OpenAPI schema and call
+   the API inside the process with the caller's token, so permissions, validation and audit exist once.
+   Left out: accounts, settings, backups, GitHub App setup, and revealing credentials, which would end up in a chat.
+4. **Panel**: tokens on the Account page, with the addresses for the API and MCP.
+5. Tests, and [integrations.md](integrations.md).
+
+Not in this phase: OAuth for MCP (clients that cannot send a header, such as claude.ai connectors), permissions per project,
+tokens without a user, rate limits.
 
 ## Acceptance scenario
 

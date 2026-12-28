@@ -10,6 +10,7 @@ from autodeploy.deployments.infrastructure.repository import (
 )
 from autodeploy.github.infrastructure.repository import SAInstallationRepository, SAWebhookEventRepository
 from autodeploy.identity.infrastructure.repository import (
+    SAApiTokenRepository,
     SAFailedLoginRepository,
     SASessionRepository,
     SAUserRepository,
@@ -39,6 +40,10 @@ class SAUnitOfWork(BaseSAUnitOfWork):
     @property
     def sessions(self) -> SASessionRepository:
         return SASessionRepository(self.session)
+
+    @property
+    def api_tokens(self) -> SAApiTokenRepository:
+        return SAApiTokenRepository(self.session)
 
     @property
     def failed_logins(self) -> SAFailedLoginRepository:

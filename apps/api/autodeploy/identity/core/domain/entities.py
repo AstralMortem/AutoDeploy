@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from autodeploy.identity.core.domain.enums import Role
-from autodeploy.identity.core.domain.ids import SessionID, UserID
+from autodeploy.identity.core.domain.ids import ApiTokenID, SessionID, UserID
 from autodeploy.identity.core.domain.tokens import digest
 from autodeploy.identity.core.domain.value_objects import Email, HashedPassword
 from autodeploy.shared.core.domain import clock
@@ -43,4 +43,33 @@ class Session(IDEntity[SessionID]):
     def create(cls, *, token: str, user: User) -> Session:
         return cls(
             id=SessionID(), token_hash=digest(token), user=user, expires_at=clock.now() + SESSION_LIFETIME
+        )
+
+
+@dataclass(slots=True, eq=False)
+class ApiToken(IDEntity[ApiTokenID]):
+    """Acts as its owner, with the role the owner has at that moment."""
+
+    name: str
+    token_hash: str
+    user: User
+    read_only: bool
+    expires_at: datetime | None
+    last_used_at: datetime | None
+    created_at: datetime
+
+    @classmethod
+    def create(
+        cls, *, name: str, token: str, user: User, read_only: bool, lifetime: timedelta | None
+    ) -> ApiToken:
+        now = clock.now()
+        return cls(
+            id=ApiTokenID(),
+            name=name,
+            token_hash=digest(token),
+            user=user,
+            read_only=read_only,
+            expires_at=now + lifetime if lifetime else None,
+            last_used_at=None,
+            created_at=now,
         )

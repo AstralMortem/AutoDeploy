@@ -7,6 +7,15 @@ export interface User {
   created_at: string
 }
 
+export interface ApiToken {
+  id: string
+  name: string
+  read_only: boolean
+  expires_at: string | null
+  last_used_at: string | null
+  created_at: string
+}
+
 export interface PlatformSettings {
   platform_name: string
   platform_domain: string | null

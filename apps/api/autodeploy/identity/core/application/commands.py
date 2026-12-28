@@ -1,8 +1,9 @@
 from dataclasses import dataclass, field
+from datetime import timedelta
 
-from autodeploy.identity.core.application.queries import UserResultDTO
+from autodeploy.identity.core.application.queries import ApiTokenResultDTO, UserResultDTO
 from autodeploy.identity.core.domain.enums import Role
-from autodeploy.identity.core.domain.ids import SessionID, UserID
+from autodeploy.identity.core.domain.ids import ApiTokenID, SessionID, UserID
 from autodeploy.identity.core.domain.settings import PlatformSettings
 from autodeploy.identity.core.domain.value_objects import Email
 from autodeploy.shared.core.application.commands import Command, CommandResultDTO
@@ -65,6 +66,31 @@ class PurgeSessionsCommand(Command):
 
 
 @dataclass(slots=True, frozen=True)
+class CreateApiTokenCommand(Command):
+    user_id: UserID
+    name: str
+    read_only: bool
+    lifetime: timedelta | None
+
+
+@dataclass(slots=True, frozen=True)
+class UseApiTokenCommand(Command):
+    token: str = field(repr=False)
+
+
+@dataclass(slots=True, frozen=True)
+class DeleteApiTokenCommand(Command):
+    user_id: UserID
+    token_id: ApiTokenID
+
+
+@dataclass(slots=True, frozen=True)
 class SignedInResultDTO(CommandResultDTO):
     user: UserResultDTO
+    token: str = field(repr=False)
+
+
+@dataclass(slots=True, frozen=True)
+class CreatedApiTokenResultDTO(CommandResultDTO):
+    details: ApiTokenResultDTO
     token: str = field(repr=False)

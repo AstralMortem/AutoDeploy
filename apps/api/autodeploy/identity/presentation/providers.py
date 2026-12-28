@@ -1,5 +1,11 @@
 from typing import Annotated
 
+from autodeploy.identity.core.application.handlers.api_tokens import (
+    CreateApiTokenCommandHandler,
+    DeleteApiTokenCommandHandler,
+    ListApiTokensQueryHandler,
+    UseApiTokenCommandHandler,
+)
 from autodeploy.identity.core.application.handlers.sessions import (
     ChangePasswordCommandHandler,
     GetSessionQueryHandler,
@@ -50,4 +56,14 @@ DeleteUser = Annotated[DeleteUserCommandHandler, provide(lambda: DeleteUserComma
 GetSettings = Annotated[GetSettingsQueryHandler, provide(lambda: GetSettingsQueryHandler(SAUnitOfWork()))]
 SaveSettings = Annotated[
     SaveSettingsCommandHandler, provide(lambda: SaveSettingsCommandHandler(SAUnitOfWork()))
+]
+ListApiTokens = Annotated[
+    ListApiTokensQueryHandler, provide(lambda: ListApiTokensQueryHandler(SAUnitOfWork()))
+]
+CreateApiToken = Annotated[
+    CreateApiTokenCommandHandler, provide(lambda: CreateApiTokenCommandHandler(SAUnitOfWork()))
+]
+UseApiToken = Annotated[UseApiTokenCommandHandler, provide(lambda: UseApiTokenCommandHandler(SAUnitOfWork()))]
+DeleteApiToken = Annotated[
+    DeleteApiTokenCommandHandler, provide(lambda: DeleteApiTokenCommandHandler(SAUnitOfWork()))
 ]

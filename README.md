@@ -10,6 +10,7 @@ AutoDeploy builds it, runs it in Docker, gives it a domain with HTTPS and deploy
 - PostgreSQL, Redis and RabbitMQ in one click; the connection URL is handed to your application
 - Domains with automatic HTTPS, and optional Cloudflare DNS
 - A temporary copy of your environment for every pull request
+- An API with tokens for scripts and CI, and an [MCP server](docs/integrations.md) for AI assistants
 - Daily backups, alerts to Slack or Discord, and an audit log
 - Optional metrics, traces and log history
 
@@ -100,6 +101,7 @@ Celery needs one extra setting with the shared Redis: see [Celery with the share
 | Reach another application in the environment | Use its name as the host: `http://api:8000` |
 | Restore one database | **Settings > Backups** |
 | Get alerts in Slack, Discord or Telegram | **Alerts > Configuration** |
+| Use the API, or connect an AI assistant | **Account > API tokens**, then see [API and MCP](docs/integrations.md) |
 | Back up now | `sudo ./scripts/backup.sh` |
 | Upgrade | `sudo ./scripts/upgrade.sh` |
 | Move to a new server | [Restore a whole server](docs/operations.md#backups) |
@@ -161,6 +163,7 @@ environment has its own network, so projects cannot reach each other.
 | Read | To learn |
 |---|---|
 | [autodeploy.yaml](docs/autodeploy-yaml.md) | describing a project in its repository |
+| [API and MCP](docs/integrations.md) | tokens, deploying from CI, connecting AI assistants |
 | [Operations](docs/operations.md) | install options, backups, upgrades, troubleshooting |
 | [Security](docs/security.md) | what is protected, and the known limits |
 | [Observability](docs/observability.md) | dashboards, errors, metrics, traces and log history |

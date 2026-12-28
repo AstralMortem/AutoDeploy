@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr, Field, IPvAnyAddress
 from autodeploy.identity.core.application.commands import (
     ChangePasswordCommand,
     ChangeRoleCommand,
+    CreateApiTokenCommand,
     CreateUserCommand,
     LoginCommand,
     RunSetupCommand,
@@ -82,6 +83,35 @@ class RoleIn(BaseModel):
 
     def to_dto(self, user_id: UUID) -> ChangeRoleCommand:
         return ChangeRoleCommand(user_id=UserID(user_id), role=DomainRole(self.role))
+
+
+class ApiTokenIn(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    read_only: bool = True
+    # Empty: valid until it is deleted.
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+
+    def to_dto(self, session: SessionResultDTO) -> CreateApiTokenCommand:
+        return CreateApiTokenCommand(
+            user_id=session.user_id,
+            name=self.name,
+            read_only=self.read_only,
+            lifetime=timedelta(days=self.expires_in_days) if self.expires_in_days else None,
+        )
+
+
+class ApiTokenOut(Response):
+    id: UUID
+    name: str
+    read_only: bool
+    expires_at: datetime | None
+    last_used_at: datetime | None
+    created_at: datetime
+
+
+class CreatedApiToken(Response):
+    details: ApiTokenOut
+    token: str  # the only time it is shown
 
 
 class PlatformSettings(Response):

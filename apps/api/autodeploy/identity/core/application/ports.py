@@ -1,6 +1,7 @@
 from typing import Protocol
 
 from autodeploy.identity.core.domain.repository import (
+    IApiTokenRepository,
     IFailedLoginRepository,
     ISessionRepository,
     IUserRepository,
@@ -14,6 +15,8 @@ class IIdentityUnitOfWork(IUnitOfWork, Protocol):
     def users(self) -> IUserRepository: ...
     @property
     def sessions(self) -> ISessionRepository: ...
+    @property
+    def api_tokens(self) -> IApiTokenRepository: ...
     @property
     def failed_logins(self) -> IFailedLoginRepository: ...
 

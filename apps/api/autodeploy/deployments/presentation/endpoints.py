@@ -12,6 +12,7 @@ from autodeploy.deployments.core.application.commands import (
     DeployCommand,
     RollBackCommand,
 )
+from autodeploy.deployments.core.application.exceptions import DeploymentNotFound
 from autodeploy.deployments.core.application.handlers.deployments import GetDeploymentProgressQueryHandler
 from autodeploy.deployments.core.application.queries import (
     GetDeploymentProgressQuery,
@@ -20,7 +21,7 @@ from autodeploy.deployments.core.application.queries import (
 )
 from autodeploy.deployments.core.domain.ids import DeploymentID
 from autodeploy.deployments.presentation import providers
-from autodeploy.deployments.presentation.schemas import DeployIn, DeploymentOut
+from autodeploy.deployments.presentation.schemas import DeployIn, DeploymentLog, DeploymentOut
 from autodeploy.identity.presentation.security import CurrentUser, current_user
 from autodeploy.projects.core.domain.ids import ApplicationID
 
@@ -66,6 +67,17 @@ async def cancel(deployment_id: UUID, handler: providers.CancelDeployment) -> No
 async def rollback(deployment_id: UUID, user: CurrentUser, handler: providers.RollBack) -> DeploymentOut:
     command = RollBackCommand(deployment_id=DeploymentID(deployment_id), created_by=user.email)
     return DeploymentOut.from_dto(await handler.handle(command))
+
+
+@router.get("/deployments/{deployment_id}/logs")
+async def get_deployment_log(
+    deployment_id: UUID, handler: providers.GetProgress, after: int = 0
+) -> DeploymentLog:
+    """Up to 1000 lines of the build and start. For more, pass the last `position` as `after`."""
+    progress = await handler.handle(GetDeploymentProgressQuery(DeploymentID(deployment_id), after))
+    if progress is None:
+        raise DeploymentNotFound("Deployment not found")
+    return DeploymentLog.from_dto(progress)
 
 
 @router.get("/deployments/{deployment_id}/stream")

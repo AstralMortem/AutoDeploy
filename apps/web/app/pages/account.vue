@@ -50,5 +50,6 @@ async function submit() {
         />
       </UForm>
     </UCard>
+    <ApiTokenManager />
   </AppPage>
 </template>

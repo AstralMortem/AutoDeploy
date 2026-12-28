@@ -3,6 +3,7 @@
 from fastapi import Depends, FastAPI, Response
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse
+from starlette.routing import Route
 
 import autodeploy.models  # noqa: F401  # foreign keys need every table
 from autodeploy.deployments.presentation import endpoints as deployments
@@ -12,6 +13,8 @@ from autodeploy.github.presentation.errors import ERROR_STATUS as GITHUB_ERRORS
 from autodeploy.identity.presentation import endpoints as identity
 from autodeploy.identity.presentation.errors import ERROR_STATUS as IDENTITY_ERRORS
 from autodeploy.identity.presentation.security import current_user
+from autodeploy.mcp import PATH as MCP_PATH
+from autodeploy.mcp import create_mcp_app
 from autodeploy.networking.presentation import endpoints as networking
 from autodeploy.networking.presentation.errors import ERROR_STATUS as NETWORKING_ERRORS
 from autodeploy.observability.presentation import endpoints as observability
@@ -71,6 +74,10 @@ def create_app() -> FastAPI:
     @app.get("/api/docs", include_in_schema=False, dependencies=[Depends(current_user)])
     async def docs() -> HTMLResponse:
         return get_swagger_ui_html(openapi_url="/api/openapi.json", title="AutoDeploy API")
+
+    mcp = create_mcp_app(app)
+    app.router.routes.append(Route(MCP_PATH, mcp))  # a Mount would redirect /mcp to /mcp/
+    app.router.lifespan_context = mcp.lifespan
 
     @app.get("/{path:path}", include_in_schema=False)
     async def frontend(path: str) -> Response:

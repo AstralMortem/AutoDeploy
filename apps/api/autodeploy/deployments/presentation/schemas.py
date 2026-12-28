@@ -30,6 +30,20 @@ class DeploymentOut(Response):
     application: DeploymentApp
 
 
+class LogLineOut(Response):
+    position: int
+    stage: str
+    line: str
+    created_at: datetime
+
+
+class DeploymentLog(Response):
+    status: str
+    in_progress: bool
+    error: str | None
+    lines: list[LogLineOut]
+
+
 class DeployIn(BaseModel):
     # A branch, tag or full commit id; empty deploys the configured branch.
     ref: GitRef | None = None

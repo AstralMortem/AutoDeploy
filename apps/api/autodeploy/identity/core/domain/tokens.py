@@ -1,4 +1,4 @@
-"""Session tokens. Only the digest is stored, so a database leak does not leak sessions."""
+"""Session and API tokens. Only the digest is stored, so a database leak does not leak access."""
 
 import hashlib
 import secrets
