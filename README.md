@@ -98,6 +98,7 @@ Celery needs one extra setting with the shared Redis: see [Celery with the share
 | Deploy only when some folders change | Application > **Settings** > *Only when these paths change* |
 | Apply a changed `autodeploy.yaml` | Project > **Recreate from file** |
 | Run Grafana, pgAdmin, WordPress, a database server… | **Catalog** > **Install** |
+| Give a colleague one project only | **Settings > Users**, then **Members** on the page of the project |
 | Fill a database with the data of another server | Project > the service > **Copy data** |
 | Run a command every night | Application > **Jobs** |
 | Preview pull requests | Project > pick a staging environment > *Create previews for pull requests* |

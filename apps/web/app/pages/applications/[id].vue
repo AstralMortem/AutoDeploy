@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { Application, Deployment } from '~/utils/types'
+import type { Application, Deployment, Project } from '~/utils/types'
 
 const id = useRoute().params.id as string
 const { data: app, refresh, error } = await useApi<Application>(`/applications/${id}`)
 if (error.value) throw createError({ statusCode: 404, message: 'Application not found', fatal: true })
 usePolling(refresh, 5_000)
+const { data: project } = await useApi<Project>(`/projects/${app.value!.environment.project.id}`)
 
 const { pending, run } = useAction()
 const deploy = (ref?: string) => run(async () => {
@@ -21,16 +22,16 @@ const controls = computed(() => [
 ])
 
 const tabs = [
-  { label: 'Deployments', icon: 'i-lucide-rocket', slot: 'deployments' as const },
-  { label: 'Domains', icon: 'i-lucide-globe', slot: 'domains' as const },
-  { label: 'Variables', icon: 'i-lucide-key-round', slot: 'variables' as const },
-  { label: 'Services', icon: 'i-lucide-database', slot: 'services' as const },
-  { label: 'Jobs', icon: 'i-lucide-clock', slot: 'jobs' as const },
-  { label: 'Logs', icon: 'i-lucide-scroll-text', slot: 'logs' as const },
-  { label: 'Errors', icon: 'i-lucide-bug', slot: 'errors' as const },
-  { label: 'Metrics', icon: 'i-lucide-chart-line', slot: 'metrics' as const },
-  { label: 'Traces', icon: 'i-lucide-waypoints', slot: 'traces' as const },
-  { label: 'Settings', icon: 'i-lucide-settings', slot: 'settings' as const }
+  { label: 'Deployments', slot: 'deployments' as const },
+  { label: 'Domains', slot: 'domains' as const },
+  { label: 'Variables', slot: 'variables' as const },
+  { label: 'Services', slot: 'services' as const },
+  { label: 'Jobs', slot: 'jobs' as const },
+  { label: 'Logs', slot: 'logs' as const },
+  { label: 'Errors', slot: 'errors' as const },
+  { label: 'Metrics', slot: 'metrics' as const },
+  { label: 'Traces', slot: 'traces' as const },
+  { label: 'Settings', slot: 'settings' as const }
 ]
 </script>
 
@@ -49,7 +50,10 @@ const tabs = [
     <template #trailing>
       <StatusBadge :status="app!.runtime_status" />
     </template>
-    <template #actions>
+    <template
+      v-if="project?.can_edit"
+      #actions
+    >
       <UDropdownMenu
         v-if="app!.runtime_status !== 'none'"
         :items="controls"
@@ -78,7 +82,7 @@ const tabs = [
     <UTabs
       :items="tabs"
       variant="link"
-      :ui="{ content: 'pt-4' }"
+      :ui="{ list: 'overflow-x-auto overflow-y-hidden', trigger: 'shrink-0', content: 'pt-4' }"
     >
       <template #deployments>
         <DeploymentTable :app-id="id" />
