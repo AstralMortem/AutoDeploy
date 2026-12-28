@@ -24,6 +24,18 @@ class SessionORM(EntityORM):
     user: Mapped[UserORM] = relationship(lazy="joined")
 
 
+class ApiTokenORM(EntityORM):
+    __tablename__ = "api_tokens"
+
+    name: Mapped[str] = mapped_column(String(64))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    read_only: Mapped[bool]
+    expires_at: Mapped[datetime | None]
+    last_used_at: Mapped[datetime | None]
+    user: Mapped[UserORM] = relationship(lazy="joined")
+
+
 class FailedLoginORM(EntityORM):
     __tablename__ = "failed_logins"
     __table_args__ = (Index(None, "subject", "created_at"),)

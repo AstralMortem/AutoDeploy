@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.routing import APIRoute
 from starlette.middleware.base import RequestResponseEndpoint
 
 from autodeploy.shared.infrastructure.db.session import ping
@@ -16,6 +17,11 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 CROSS_ORIGIN = re.compile(r"/api/[0-9]+/envelope/")
 
 
+def _operation_id(route: APIRoute) -> str:
+    """Names of MCP tools and of methods in generated clients: deployments_deploy, github_status."""
+    return "_".join([*map(str, route.tags[:1]), route.name])
+
+
 def create_app(
     *,
     api_routers: Sequence[APIRouter],
@@ -23,7 +29,13 @@ def create_app(
     error_statuses: Sequence[Mapping[StrEnum, int]] = (),
 ) -> FastAPI:
     """Build the application from module parts. Which modules exist is up to autodeploy/main.py."""
-    app = FastAPI(title="AutoDeploy", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="AutoDeploy",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        generate_unique_id_function=_operation_id,
+    )
     api = APIRouter(prefix="/api/v1")
     for router in api_routers:
         api.include_router(router)

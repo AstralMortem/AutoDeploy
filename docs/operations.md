@@ -30,7 +30,7 @@ These settings count on the first run. To add the shared services later, set `CO
 
 | Part | Memory |
 |---|---|
-| Panel: api, worker, Traefik, database | 250-320 MB |
+| Panel: api, worker, Traefik, database | 300-380 MB |
 | Shared Postgres, Redis, RabbitMQ | 160-190 MB |
 | Observability (Alloy, Loki, Prometheus, Tempo, Pyroscope, node-exporter) | 1.1 GB |
 | A build | up to `BUILD_MEMORY_MB`, 2 GB by default |

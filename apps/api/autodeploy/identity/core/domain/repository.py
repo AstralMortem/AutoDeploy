@@ -1,8 +1,8 @@
 from datetime import datetime
 from typing import Protocol
 
-from autodeploy.identity.core.domain.entities import Session, User
-from autodeploy.identity.core.domain.ids import SessionID, UserID
+from autodeploy.identity.core.domain.entities import ApiToken, Session, User
+from autodeploy.identity.core.domain.ids import ApiTokenID, SessionID, UserID
 from autodeploy.identity.core.domain.value_objects import Email
 from autodeploy.shared.core.domain.repository import IRepository
 
@@ -26,6 +26,12 @@ class ISessionRepository(IRepository[Session, SessionID], Protocol):
     async def delete_by_id(self, id: SessionID) -> None: ...
     async def delete_others(self, user_id: UserID, keep: SessionID) -> None: ...
     async def purge(self, expired_before: datetime) -> None: ...
+
+
+class IApiTokenRepository(IRepository[ApiToken, ApiTokenID], Protocol):
+    async def get_active(self, token_hash: str, now: datetime) -> ApiToken | None: ...
+    async def list_by_user(self, user_id: UserID) -> list[ApiToken]: ...
+    async def mark_used(self, id: ApiTokenID, now: datetime) -> None: ...
 
 
 class IFailedLoginRepository(Protocol):

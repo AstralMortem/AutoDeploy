@@ -52,7 +52,7 @@ Docker's default address pools allow roughly 30 bridge networks; `install.sh` wi
 | Module | Owns |
 |---|---|
 | `shared` | base classes, config, database, crypto, job queue, HTTP errors; knows no other module |
-| `identity` | users, sessions, setup, settings |
+| `identity` | users, sessions, API tokens, setup, settings |
 | `projects` | projects, environments, applications, variables |
 | `resources` | databases, cache spaces and queues, and their links to applications |
 | `runtime` | Docker engine, containers, server status |
@@ -77,7 +77,7 @@ A request goes `endpoint -> provider -> handler -> repository`, a job the same w
 Commands change state and commit once at the end; queries return DTOs and never commit. Logic that
 several handlers share inside one transaction is in `core/application/services.py`, and never commits.
 
-`unit_of_work.py`, `main.py` and `worker.py` in the package root put the modules together. `core` imports
+`unit_of_work.py`, `main.py`, `mcp.py` and `worker.py` in the package root put the modules together. `core` imports
 no framework, no module imports another one's `infrastructure`, and the API cannot reach the Docker
 client. `make boundaries` checks this (contracts in `apps/api/pyproject.toml`).
 
@@ -89,6 +89,7 @@ needs an HTTP status in `presentation/errors.py`; without one the API does not s
 ```mermaid
 erDiagram
   USER ||--o{ SESSION : has
+  USER ||--o{ API_TOKEN : has
   PROJECT ||--o{ ENVIRONMENT : has
   ENVIRONMENT ||--o{ APPLICATION : has
   ENVIRONMENT ||--o{ RESOURCE : has
@@ -182,11 +183,15 @@ sequenceDiagram
 
 ## API
 
-`/api/v1`: `setup`, `auth`, `users`, `settings`, `projects`, `environments`, `applications`,
+`/api/v1`: `setup`, `auth`, `users`, `tokens`, `settings`, `projects`, `environments`, `applications`,
 `deployments`, `resources`, `domains`, `github`, `infrastructure`, `observability`, `dashboards`, `errors`, `backups`,
 `events`, `audit`. OpenAPI is served at `/api/docs` to signed-in users only. Live logs use SSE with
 `Last-Event-ID`; state is in Postgres, so any API process can resume a stream. `POST /api/<number>/envelope/`
 receives errors from Sentry SDKs; its key is the only login, and applications reach it as `http://ad-traefik`.
+
+Every endpoint takes the session cookie or an API token (`Authorization: Bearer`); `current_user` in
+`identity/presentation/security.py` decides. What needs `current_session` is for browsers only. `/mcp` offers the same API
+to AI assistants (`autodeploy/mcp.py`). See [integrations.md](integrations.md).
 
 ## Frontend (`apps/web`)
 

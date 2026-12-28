@@ -13,4 +13,7 @@ ERROR_STATUS: dict[StrEnum, int] = {
     IdentityErrorCode.TOO_MANY_LOGINS: 429,
     IdentityErrorCode.INVALID_SETUP_TOKEN: 403,
     IdentityErrorCode.ALREADY_SET_UP: 409,
+    IdentityErrorCode.API_TOKEN_NOT_FOUND: 404,
+    IdentityErrorCode.INVALID_API_TOKEN: 401,
+    IdentityErrorCode.READ_ONLY_API_TOKEN: 403,
 }

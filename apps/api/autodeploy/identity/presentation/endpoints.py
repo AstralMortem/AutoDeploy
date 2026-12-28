@@ -2,12 +2,24 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 
-from autodeploy.identity.core.application.commands import DeleteUserCommand, LogoutCommand
-from autodeploy.identity.core.application.queries import GetSettingsQuery, GetSetupStateQuery, ListUsersQuery
+from autodeploy.identity.core.application.commands import (
+    DeleteApiTokenCommand,
+    DeleteUserCommand,
+    LogoutCommand,
+)
+from autodeploy.identity.core.application.queries import (
+    GetSettingsQuery,
+    GetSetupStateQuery,
+    ListApiTokensQuery,
+    ListUsersQuery,
+)
 from autodeploy.identity.core.domain.entities import SESSION_LIFETIME
-from autodeploy.identity.core.domain.ids import UserID
+from autodeploy.identity.core.domain.ids import ApiTokenID, UserID
 from autodeploy.identity.presentation import providers
 from autodeploy.identity.presentation.schemas import (
+    ApiTokenIn,
+    ApiTokenOut,
+    CreatedApiToken,
     LoginIn,
     PasswordIn,
     PlatformSettings,
@@ -21,11 +33,14 @@ from autodeploy.identity.presentation.security import (
     COOKIE,
     CurrentSession,
     CurrentUser,
+    current_session,
     current_user,
     require_admin,
 )
 
 router = APIRouter()
+# Otherwise an administrator's leaked token could create a user that stays after the token is deleted.
+_change_users = [Depends(require_admin), Depends(current_session)]
 
 
 def _set_cookie(request: Request, response: Response, token: str) -> None:
@@ -83,19 +98,37 @@ async def list_users(handler: providers.ListUsers) -> list[UserOut]:
     return [UserOut.from_dto(user) for user in await handler.handle(ListUsersQuery())]
 
 
-@router.post("/users", tags=["users"], status_code=201, dependencies=[Depends(require_admin)])
+@router.post("/users", tags=["users"], status_code=201, dependencies=_change_users)
 async def create_user(body: UserIn, handler: providers.CreateUser) -> UserOut:
     return UserOut.from_dto(await handler.handle(body.to_dto()))
 
 
-@router.patch("/users/{user_id}", tags=["users"], dependencies=[Depends(require_admin)])
+@router.patch("/users/{user_id}", tags=["users"], dependencies=_change_users)
 async def change_role(user_id: UUID, body: RoleIn, handler: providers.ChangeRole) -> UserOut:
     return UserOut.from_dto(await handler.handle(body.to_dto(user_id)))
 
 
-@router.delete("/users/{user_id}", tags=["users"], status_code=204, dependencies=[Depends(require_admin)])
+@router.delete("/users/{user_id}", tags=["users"], status_code=204, dependencies=_change_users)
 async def delete_user(user_id: UUID, handler: providers.DeleteUser) -> None:
     await handler.handle(DeleteUserCommand(UserID(user_id)))
+
+
+@router.get("/tokens", tags=["tokens"], dependencies=[Depends(current_user)])
+async def list_tokens(session: CurrentSession, handler: providers.ListApiTokens) -> list[ApiTokenOut]:
+    tokens = await handler.handle(ListApiTokensQuery(session.user_id))
+    return [ApiTokenOut.from_dto(token) for token in tokens]
+
+
+@router.post("/tokens", tags=["tokens"], status_code=201, dependencies=[Depends(current_user)])
+async def create_token(
+    body: ApiTokenIn, session: CurrentSession, handler: providers.CreateApiToken
+) -> CreatedApiToken:
+    return CreatedApiToken.from_dto(await handler.handle(body.to_dto(session)))
+
+
+@router.delete("/tokens/{token_id}", tags=["tokens"], status_code=204, dependencies=[Depends(current_user)])
+async def delete_token(token_id: UUID, session: CurrentSession, handler: providers.DeleteApiToken) -> None:
+    await handler.handle(DeleteApiTokenCommand(session.user_id, ApiTokenID(token_id)))
 
 
 @router.get("/settings", tags=["settings"], dependencies=[Depends(current_user)])

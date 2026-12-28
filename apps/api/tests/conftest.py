@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 from collections.abc import AsyncIterator
+from functools import cache
 from pathlib import Path
 
 SERVER = "postgresql://postgres:test@127.0.0.1:55432"
@@ -25,6 +26,7 @@ from autodeploy.models import BaseORM
 from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.infrastructure.db.session import get_engine
 
+build_app = cache(create_app)  # generating the MCP tools takes 0.4 s
 ADMIN = {"email": "admin@example.com", "password": "correct horse battery"}
 
 
@@ -54,7 +56,7 @@ async def clean(schema: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 @pytest.fixture
 async def anonymous() -> AsyncIterator[httpx.AsyncClient]:
-    transport = httpx.ASGITransport(app=create_app())
+    transport = httpx.ASGITransport(app=build_app())
     async with httpx.AsyncClient(transport=transport, base_url="http://panel.test") as client:
         yield client
 

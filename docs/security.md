@@ -9,6 +9,7 @@ would give a shell.
 | Someone claims a fresh install | one-time setup token printed by the installer |
 | Password guessing | argon2id, per-account and per-IP limit stored in Postgres |
 | Stolen database dump | session tokens stored hashed; variables, credentials and GitHub key encrypted |
+| Leaked API token | stored hashed, read-only option, expiry, last use shown; cannot create tokens or change users or passwords |
 | CSRF | SameSite cookie and Origin check |
 | Forged webhook, replay | HMAC-SHA256 in constant time, unique delivery id |
 | Malicious Dockerfile | BuildKit container with limits and timeout, no platform network |

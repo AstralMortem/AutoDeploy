@@ -84,3 +84,11 @@ Applications send through Traefik, which is in their network already and passes 
 The DSN is derived from the application's id and the secret key, so there is nothing to create or store.
 *Trade-off:* grouping, limits and cleanup are ours to maintain, there are no source maps, and one application's key cannot
 be replaced on its own.
+
+## 14. MCP tools are generated from the API
+*Alternatives:* tools written by hand over the command and query handlers; a separate MCP container.
+**Decision:** FastMCP turns the OpenAPI schema into tools, in the API process. Each call is a request to our own API with
+the caller's token, so there is one place for permissions, validation and audit, and a new endpoint is a tool at once if its
+tag is in `TAGS` in `autodeploy/mcp.py`.
+*Trade-off:* about 64 tools, described by endpoint names and docstrings; about 55 MB of memory in the API.
+*Operations:* names of endpoint functions are now public: renaming one renames its tool and OpenAPI operation.
