@@ -40,8 +40,9 @@ async function submit() {
       variant="soft"
     />
     <template #body>
-      <UForm
-        :state="secrets"
+      <AppForm
+        :schema="blueprintSchema"
+        :state="{ secrets }"
         class="space-y-4"
         @submit="submit"
       >
@@ -64,7 +65,7 @@ async function submit() {
           :disabled="!ready"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </template>
   </UModal>
 </template>

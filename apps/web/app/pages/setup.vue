@@ -23,7 +23,8 @@ async function submit() {
 </script>
 
 <template>
-  <UForm
+  <AppForm
+    :schema="setupSchema"
     :state="state"
     class="space-y-4"
     @submit="submit"
@@ -56,7 +57,6 @@ async function submit() {
       <UInput
         v-model="state.platform_name"
         required
-        maxlength="64"
         class="w-full"
       />
     </UFormField>
@@ -84,7 +84,6 @@ async function submit() {
         type="password"
         autocomplete="new-password"
         required
-        minlength="10"
         class="w-full"
       />
     </UFormField>
@@ -94,5 +93,5 @@ async function submit() {
       block
       :loading="pending"
     />
-  </UForm>
+  </AppForm>
 </template>

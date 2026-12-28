@@ -27,8 +27,9 @@ function submit() {
       label="Variables"
     />
     <template #body>
-      <UForm
+      <AppForm
         id="variables"
+        :schema="dashboardVariablesSchema"
         :state="state"
         class="space-y-4"
         @submit="submit"
@@ -43,21 +44,22 @@ function submit() {
           </legend>
           <UFormField
             label="Name"
+            :name="`${index}.name`"
             help="Used in queries as $name"
           >
             <UInput
               v-model="variable.name"
               required
-              pattern="[a-z][a-z0-9_]{0,30}"
-              title="Small letters, digits and underscores"
               class="w-full"
             />
           </UFormField>
-          <UFormField label="Title">
+          <UFormField
+            label="Title"
+            :name="`${index}.title`"
+          >
             <UInput
               v-model="variable.title"
               required
-              maxlength="50"
               class="w-full"
             />
           </UFormField>
@@ -78,22 +80,22 @@ function submit() {
             </UFormField>
             <UFormField
               label="Label"
+              :name="`${index}.field`"
               help="Such as env, service or project"
             >
               <UInput
                 v-model="variable.field"
                 required
-                pattern="[A-Za-z_][A-Za-z0-9_]*"
                 class="w-full"
               />
             </UFormField>
             <UFormField
               label="Only from"
+              :name="`${index}.selector`"
               help="A selector. Empty: everything"
             >
               <UInput
                 v-model="variable.selector"
-                maxlength="500"
                 class="w-full"
                 :ui="{ base: 'font-mono' }"
               />
@@ -117,7 +119,7 @@ function submit() {
           label="Add variable"
           @click="state.push(newVariable())"
         />
-      </UForm>
+      </AppForm>
     </template>
     <template #footer>
       <UButton

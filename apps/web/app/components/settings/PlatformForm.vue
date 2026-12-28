@@ -20,7 +20,8 @@ const fields = [
 </script>
 
 <template>
-  <UForm
+  <AppForm
+    :schema="platformSchema"
     :state="state"
     class="max-w-lg space-y-4"
     @submit="save"
@@ -44,5 +45,5 @@ const fields = [
       label="Save"
       :loading="pending"
     />
-  </UForm>
+  </AppForm>
 </template>

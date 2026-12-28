@@ -32,7 +32,8 @@ async function importEnv() {
 </script>
 
 <template>
-  <UForm
+  <AppForm
+    :schema="variablesSchema"
     :state="rows"
     class="max-w-4xl space-y-3"
     @submit="save"
@@ -50,16 +51,20 @@ async function importEnv() {
       v-for="(row, index) in rows"
       :key="index"
       :disabled="readonly"
-      class="flex flex-wrap items-center gap-2 max-sm:pb-3"
+      class="flex flex-wrap items-start gap-2 max-sm:pb-3"
     >
-      <UInput
-        v-model="row.name"
-        placeholder="NAME"
-        aria-label="Variable name"
-        pattern="[A-Za-z_][A-Za-z0-9_]*"
-        required
-        class="w-full font-mono sm:w-64"
-      />
+      <UFormField
+        :name="`${index}.name`"
+        class="w-full sm:w-64"
+      >
+        <UInput
+          v-model="row.name"
+          placeholder="NAME"
+          aria-label="Variable name"
+          required
+          class="w-full font-mono"
+        />
+      </UFormField>
       <UInput
         v-model="row.value as string"
         :type="row.is_secret ? 'password' : 'text'"
@@ -71,10 +76,12 @@ async function importEnv() {
       <USwitch
         v-model="row.is_secret"
         label="Secret"
+        class="h-8 items-center"
       />
       <USwitch
         v-model="row.is_build"
         label="Build"
+        class="h-8 items-center"
         title="Also available while building: as a build argument, or as a secret mount if secret"
       />
       <UButton
@@ -138,5 +145,5 @@ async function importEnv() {
         :loading="pending"
       />
     </div>
-  </UForm>
+  </AppForm>
 </template>

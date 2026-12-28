@@ -61,19 +61,22 @@ async function remove(user: string) {
         </div>
       </template>
     </UTable>
-    <UForm
+    <AppForm
       v-if="others.length"
-      class="flex flex-wrap gap-2"
+      :schema="memberSchema"
+      class="flex flex-wrap items-start gap-2"
       :state="state"
       @submit="setLevel(state.user!, state.level)"
     >
-      <USelect
-        v-model="state.user"
-        :items="others"
-        placeholder="Choose a user"
-        aria-label="User"
-        class="w-60"
-      />
+      <UFormField name="user">
+        <USelect
+          v-model="state.user"
+          :items="others"
+          placeholder="Choose a user"
+          aria-label="User"
+          class="w-60"
+        />
+      </UFormField>
       <USelect
         v-model="state.level"
         :items="levels"
@@ -84,9 +87,8 @@ async function remove(user: string) {
         type="submit"
         icon="i-lucide-plus"
         label="Add"
-        :disabled="!state.user"
         :loading="pending"
       />
-    </UForm>
+    </AppForm>
   </section>
 </template>

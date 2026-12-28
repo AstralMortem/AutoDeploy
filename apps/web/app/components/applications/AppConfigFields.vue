@@ -137,22 +137,32 @@ const strategies = computed(() => [
       <div
         v-for="(volume, index) in state.volumes"
         :key="index"
-        class="flex gap-2"
+        class="flex items-start gap-2"
       >
-        <UInput
-          v-model="volume.name"
-          placeholder="data"
-          aria-label="Volume name"
-          required
+        <UFormField
+          :name="`volumes.${index}.name`"
           class="w-28 sm:w-48"
-        />
-        <UInput
-          v-model="volume.path"
-          placeholder="/var/lib/app"
-          aria-label="Path in the container"
-          required
+        >
+          <UInput
+            v-model="volume.name"
+            placeholder="data"
+            aria-label="Volume name"
+            required
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField
+          :name="`volumes.${index}.path`"
           class="min-w-0 flex-1"
-        />
+        >
+          <UInput
+            v-model="volume.path"
+            placeholder="/var/lib/app"
+            aria-label="Path in the container"
+            required
+            class="w-full"
+          />
+        </UFormField>
         <UButton
           color="neutral"
           variant="ghost"

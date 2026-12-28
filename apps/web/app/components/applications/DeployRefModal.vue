@@ -24,24 +24,30 @@ watch(open, async (isOpen) => {
       aria-label="Deploy a specific version"
     />
     <template #body>
-      <UForm
+      <AppForm
+        :schema="deployRefSchema"
         :state="{ target }"
-        class="flex gap-2"
+        class="flex items-start gap-2"
         @submit="deploy(target)"
       >
-        <UInput
-          v-model="target"
-          placeholder="v1.2.0"
-          aria-label="Branch, tag or commit"
-          required
-          autofocus
-          class="flex-1 font-mono"
-        />
+        <UFormField
+          name="target"
+          class="flex-1"
+        >
+          <UInput
+            v-model="target"
+            placeholder="v1.2.0"
+            aria-label="Branch, tag or commit"
+            required
+            autofocus
+            class="w-full font-mono"
+          />
+        </UFormField>
         <UButton
           type="submit"
           label="Deploy"
         />
-      </UForm>
+      </AppForm>
       <ul
         v-if="commits.length"
         class="mt-4 divide-y divide-default"

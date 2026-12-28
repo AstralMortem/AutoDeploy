@@ -12,7 +12,8 @@ async function submit() {
 <template>
   <AppPage title="Account">
     <UCard class="max-w-lg">
-      <UForm
+      <AppForm
+        :schema="passwordSchema"
         :state="state"
         class="space-y-4"
         @submit="submit"
@@ -38,7 +39,6 @@ async function submit() {
             v-model="state.new"
             type="password"
             autocomplete="new-password"
-            minlength="10"
             required
             class="w-full"
           />
@@ -48,7 +48,7 @@ async function submit() {
           label="Change password"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </UCard>
     <ApiTokenManager />
   </AppPage>

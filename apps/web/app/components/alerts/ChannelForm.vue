@@ -31,16 +31,19 @@ const submit = () => run(async () => {
     @update:open="emit('close')"
   >
     <template #body>
-      <UForm
+      <AppForm
+        :schema="channelSchema(state.kind, keepsSecret)"
         :state="state"
         class="space-y-4"
         @submit="submit"
       >
-        <UFormField label="Name">
+        <UFormField
+          label="Name"
+          name="name"
+        >
           <UInput
             v-model="state.name"
             required
-            maxlength="64"
             class="w-full"
           />
         </UFormField>
@@ -54,6 +57,7 @@ const submit = () => run(async () => {
         <UFormField
           v-if="state.kind === 'webhook'"
           label="Webhook URL"
+          name="webhook_url"
         >
           <UInput
             v-model="state.webhook_url"
@@ -67,6 +71,7 @@ const submit = () => run(async () => {
         <template v-else>
           <UFormField
             label="Bot token"
+            name="bot_token"
             help="From @BotFather"
           >
             <UInput
@@ -80,12 +85,12 @@ const submit = () => run(async () => {
           </UFormField>
           <UFormField
             label="Chat id"
+            name="chat_id"
             help="Of a person, group or channel. The person has to write to the bot first; add the bot to a group or channel."
           >
             <UInput
               v-model="state.chat_id"
               required
-              maxlength="64"
               class="w-full"
             />
           </UFormField>
@@ -102,7 +107,7 @@ const submit = () => run(async () => {
           label="Save"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </template>
   </UModal>
 </template>

@@ -126,7 +126,8 @@ const remove = async (channel: AlertChannel) => {
       title="For all alerts"
       description="Failed deployments and backups, crashing applications, unhealthy services and certificate problems are always reported."
     >
-      <UForm
+      <AppForm
+        :schema="alertPolicySchema"
         :state="state"
         class="max-w-lg space-y-4"
         @submit="save"
@@ -140,6 +141,7 @@ const remove = async (channel: AlertChannel) => {
         </UFormField>
         <UFormField
           label="Disk is almost full from"
+          name="disk_percent"
           help="Percent, from 50 to 99"
         >
           <UInputNumber
@@ -164,7 +166,7 @@ const remove = async (channel: AlertChannel) => {
           label="Save"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </UCard>
 
     <ChannelForm

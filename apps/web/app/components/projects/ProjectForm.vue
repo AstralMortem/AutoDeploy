@@ -55,9 +55,10 @@ function submit() {
         class="mb-4"
       />
       <ComposeConverter v-if="kind === 'compose'" />
-      <UForm
+      <AppForm
         v-else
-        :state="state"
+        :schema="projectSchema"
+        :state="{ ...state, secrets: kind === 'github' ? secrets : {} }"
         class="space-y-4"
         @submit="submit"
       >
@@ -75,7 +76,6 @@ function submit() {
           <UInput
             v-model="state.name"
             required
-            maxlength="64"
             class="w-full"
           />
         </UFormField>
@@ -85,7 +85,6 @@ function submit() {
         >
           <UInput
             v-model="state.description"
-            maxlength="500"
             class="w-full"
           />
         </UFormField>
@@ -95,7 +94,7 @@ function submit() {
           :disabled="kind === 'github' && !ready"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </template>
   </UModal>
 </template>

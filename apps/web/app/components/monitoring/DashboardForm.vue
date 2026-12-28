@@ -30,23 +30,28 @@ const submit = () => run(async () => {
       :variant="source ? 'soft' : 'solid'"
     />
     <template #body>
-      <UForm
+      <AppForm
+        :schema="dashboardSchema"
         :state="state"
         class="space-y-4"
         @submit="submit"
       >
-        <UFormField label="Name">
+        <UFormField
+          label="Name"
+          name="name"
+        >
           <UInput
             v-model="state.name"
             required
-            maxlength="64"
             class="w-full"
           />
         </UFormField>
-        <UFormField label="Description">
+        <UFormField
+          label="Description"
+          name="description"
+        >
           <UInput
             v-model="state.description"
-            maxlength="500"
             class="w-full"
           />
         </UFormField>
@@ -55,7 +60,7 @@ const submit = () => run(async () => {
           label="Create"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </template>
   </UModal>
 </template>

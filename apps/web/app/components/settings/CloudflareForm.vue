@@ -16,7 +16,8 @@ async function disconnect() {
 </script>
 
 <template>
-  <UForm
+  <AppForm
+    :schema="cloudflareSchema"
     :state="state"
     class="max-w-lg space-y-4"
     @submit="save"
@@ -58,5 +59,5 @@ async function disconnect() {
         :action="disconnect"
       />
     </div>
-  </UForm>
+  </AppForm>
 </template>

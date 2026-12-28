@@ -45,6 +45,7 @@ const sources = [
         v-if="state.auto_deploy"
         label="Only when these paths change"
         name="watch_paths"
+        :error-pattern="/^watch_paths/"
         help="For monorepos. Globs from the repository root, such as apps/api/**. Empty: every push deploys."
       >
         <UInputTags

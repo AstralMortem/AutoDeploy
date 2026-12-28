@@ -21,7 +21,8 @@ async function remove() {
 
 <template>
   <div class="max-w-3xl space-y-6">
-    <UForm
+    <AppForm
+      :schema="appConfigSchema(config)"
       :state="config"
       class="space-y-4"
       @submit="save"
@@ -39,7 +40,7 @@ async function remove() {
         label="Save"
         :loading="pending"
       />
-    </UForm>
+    </AppForm>
     <UCard v-if="!readonly">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>

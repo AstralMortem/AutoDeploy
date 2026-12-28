@@ -88,20 +88,21 @@ watch(open, (isOpen) => {
                 @click="open = false"
               />
             </div>
-            <UForm
+            <AppForm
               v-else
+              :schema="tokenSchema"
               :state="state"
               class="space-y-4"
               @submit="create"
             >
               <UFormField
                 label="Name"
+                name="name"
                 help="Appears in the audit log"
               >
                 <UInput
                   v-model="state.name"
                   required
-                  maxlength="64"
                   placeholder="github-actions"
                   class="w-full"
                 />
@@ -125,7 +126,7 @@ watch(open, (isOpen) => {
                 label="Create token"
                 :loading="pending"
               />
-            </UForm>
+            </AppForm>
           </template>
         </UModal>
       </div>

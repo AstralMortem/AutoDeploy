@@ -81,26 +81,27 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
           label="Environment"
         />
         <template #content>
-          <UForm
+          <AppForm
+            :schema="environmentSchema"
             :state="{ name }"
-            class="flex gap-2 p-3"
+            class="flex max-w-xs items-start gap-2 p-3"
             @submit="addEnvironment"
           >
-            <UInput
-              v-model="name"
-              placeholder="staging"
-              aria-label="Environment name"
-              pattern="[a-z]([a-z0-9\-]{0,38}[a-z0-9])?"
-              title="Lowercase letters, digits and dashes"
-              required
-              autofocus
-            />
+            <UFormField name="name">
+              <UInput
+                v-model="name"
+                placeholder="staging"
+                aria-label="Environment name"
+                required
+                autofocus
+              />
+            </UFormField>
             <UButton
               type="submit"
               label="Add"
               :loading="pending"
             />
-          </UForm>
+          </AppForm>
         </template>
       </UPopover>
       <ConfirmButton

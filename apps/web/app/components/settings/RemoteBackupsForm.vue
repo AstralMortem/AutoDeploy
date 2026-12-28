@@ -26,7 +26,8 @@ async function disconnect() {
     title="Copy to a bucket"
     description="Keeps a copy of every backup in S3 storage, such as AWS, Cloudflare R2, Backblaze or Hetzner. Use a private bucket: a backup contains the encryption key."
   >
-    <UForm
+    <AppForm
+      :schema="remoteBackupsSchema(!!remote)"
       :state="state"
       class="grid gap-4 sm:grid-cols-2"
       @submit="save"
@@ -125,6 +126,6 @@ async function disconnect() {
           :action="disconnect"
         />
       </div>
-    </UForm>
+    </AppForm>
   </UCard>
 </template>
