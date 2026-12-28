@@ -62,7 +62,7 @@ restore_mysql() { # <dump>. The users are created again at the end, from the pla
   local name
   name=$(basename "$1" .sql.gz)
   docker exec -i ad-mysql bash -eo pipefail -c "export MYSQL_PWD=\$MYSQL_ROOT_PASSWORD
-    mysql -uroot -e 'DROP DATABASE IF EXISTS $name; CREATE DATABASE $name'; gzip -dc | mysql -uroot $name" < "$1"
+    mysql -uroot -e 'DROP DATABASE IF EXISTS $name; CREATE DATABASE $name'; gzip -dc | mysql --binary-mode -uroot $name" < "$1"
 }
 restore_mongodb() { # <dump>
   docker exec -i ad-mongodb bash -eo pipefail -c "gzip -dc | mongorestore --quiet --archive --drop --stopOnError \

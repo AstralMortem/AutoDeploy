@@ -161,6 +161,7 @@ class DockerEngine(IContainerEngine):
                 state=item["State"],
             )
             for item in await self.containers(label)
+            if JOB_LABEL not in item["Labels"]
         ]
 
     async def exists(self, container: str) -> bool:

@@ -40,7 +40,9 @@ use **Copy data from another server** next to the service. It takes the address 
   why, and the data is as before.
 - The old server must accept connections from this one. For a database on this server that publishes its port on all addresses, the
   host is `host.docker.internal`.
-- There must be room on the disk for the dump, and in between for a second copy of the database.
+- There must be room on the disk for the dump, for a dump of the old content (MySQL and MongoDB), and in between for
+  a second copy of the database. If the old content cannot be put back after a failure, the message names its file.
+- It may take 6 hours. Running jobs of the applications that use the database are stopped for the last step.
 - The new owner of everything is the user of the service. Rights of other users, events of MySQL and Postgres extensions that only
   an administrator may create are not copied; such an extension makes the copy fail.
 - MariaDB can be copied into MySQL as long as it uses nothing that MySQL lacks.

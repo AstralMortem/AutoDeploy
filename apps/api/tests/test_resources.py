@@ -171,14 +171,15 @@ async def test_databases_are_dumped_and_restored(kind: ResourceKind, tmp_path: P
         file = tmp_path / "dump"
         await database.dump(name, file)
         ask(change)
-        await database.restore(name, file)
+        old = tmp_path / "old"
+        await database.restore(name, file, old)
         await database.provision(name, "secret")
         assert ask(read) == before
         # A file that does not load leaves the data alone.
         file.write_bytes(gzip.compress(b"nonsense"))
         with pytest.raises(UpstreamFailed):
-            await database.restore(name, file)
-        assert ask(read) == before
+            await database.restore(name, file, old)
+        assert ask(read) == before and not old.exists()
     finally:
         await database.remove(name)
         await database.remove(f"{name}_new")

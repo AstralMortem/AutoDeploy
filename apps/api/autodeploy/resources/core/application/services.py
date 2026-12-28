@@ -1,10 +1,15 @@
 """Steps that several use cases share, also those of other modules. They run in the caller's
 transaction and never commit."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
 from autodeploy.deployments.core.application.ports import IDeploymentsUnitOfWork
 from autodeploy.projects.core.domain.entities import Application, Environment
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.resources.core.application.exceptions import (
+    OldContentKept,
     ResourceNameTaken,
     ResourceNotReady,
     ServiceNotInstalled,
@@ -16,6 +21,7 @@ from autodeploy.resources.core.domain.entities import Resource, ResourceLink, ne
 from autodeploy.resources.core.domain.enums import ResourceKind, ResourceStatus
 from autodeploy.resources.core.domain.settings import ServicesStatus
 from autodeploy.shared.core.application.ports.cipher import ICipher
+from autodeploy.shared.core.domain import clock
 
 
 async def submit(uow: IDeploymentsUnitOfWork, resource: Resource, job: str) -> None:
@@ -83,3 +89,20 @@ async def linked_variables(
                     item.variable, item.scheme, resource.identifier, password
                 )
     return result
+
+
+@contextmanager
+def old_content(home: Path, kind: ResourceKind, name: str) -> Iterator[Path]:
+    """The file for the old content while a database is replaced. When it could not be put back, it is
+    kept under a name that no later try touches."""
+    old = home / f"replaced-{name}{kind.dump_suffix}"
+    try:
+        yield old
+    except Exception as error:
+        if not old.exists():
+            raise
+        kept = old.with_name(f"{old.name.removesuffix(old.suffix)}-{clock.now():%Y%m%d-%H%M%S}{old.suffix}")
+        old.rename(kept)
+        raise OldContentKept(
+            f"{error}. The database may be incomplete. Its old content is in {kept}"
+        ) from error

@@ -191,3 +191,17 @@ def test_dashboards_belong_to_the_longest_name() -> None:
 def test_unknown_ids_stop_the_start() -> None:
     with pytest.raises(RuntimeError, match="thing_id"):
         check_routes([Route("/things/{thing_id}", lambda request: None)])
+
+
+async def test_export_leaves_out_a_project_with_a_longer_name(client: httpx.AsyncClient) -> None:
+    ids = [
+        (await client.post("/api/v1/projects", json={"name": name})).json()["environments"][0]["id"]
+        for name in ("shop", "shop: eu")
+    ]
+    rule = {"content": {"expression": "up", "threshold": 1, "minutes": 5, "unit": "percent"}}
+    for name in ("shop: Ours", "shop: eu: Theirs"):
+        assert (await client.post("/api/v1/alerts/rules", json={"name": name, **rule})).status_code == 204
+        assert (await client.post("/api/v1/dashboards", json={"name": name})).status_code < 300
+    found = [(await client.get(f"/api/v1/github/environments/{id}/export")).text for id in ids]
+    assert "Ours" in found[0] and "Theirs" not in found[0]
+    assert "Theirs" in found[1] and "Ours" not in found[1]

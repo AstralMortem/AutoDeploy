@@ -44,15 +44,16 @@ class IDatabase(IServiceProvider, Protocol):
         """The file was read back afterwards."""
         ...
 
-    async def restore(self, name: str, source: Path) -> None:
-        """The old content goes only after the new one was loaded without an error."""
+    async def restore(self, name: str, source: Path, old: Path) -> None:
+        """The old content goes only after the new one was loaded without an error.
+        `old` is from old_content(): a place to keep it in, for services that cannot rename a database."""
         ...
 
     async def fetch(self, url: str, target: Path) -> None:
         """Dump a database of another server."""
         ...
 
-    async def load(self, name: str, password: str, source: Path) -> None:
+    async def load(self, name: str, password: str, source: Path, old: Path) -> None:
         """Like restore, for a dump of somebody else: with no more rights than the database's own user."""
         ...
 

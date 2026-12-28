@@ -4,7 +4,7 @@ import asyncio
 import subprocess
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -14,6 +14,7 @@ from autodeploy.deployments.core.application.handlers import run
 from autodeploy.deployments.core.domain.entities import Commit
 from autodeploy.deployments.infrastructure import builder
 from autodeploy.deployments.infrastructure.builder import _inside
+from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.runtime.core.domain.labels import APP_LABEL
 from autodeploy.runtime.infrastructure.docker import DockerEngine
 from autodeploy.shared.infrastructure.config import get_config
@@ -184,3 +185,39 @@ def test_symlinks_cannot_leave_the_repository(tmp_path: Path) -> None:
         with pytest.raises(BuildFailed):
             _inside(root, path)
     assert _inside(root, "api/Dockerfile") == root / "api/Dockerfile"
+
+
+async def test_deployments_leave_jobs_alone(
+    client: httpx.AsyncClient, docker: DockerEngine, repository: Repository
+) -> None:
+    """The label of the application is also on its image, and a container gets those of its image."""
+    repository.commit(
+        "First", {"Dockerfile": 'FROM alpine:3\nCMD ["sh", "-c", "trap exit TERM; sleep 600 & wait"]\n'}
+    )
+    job = {"name": "slow", "command": "sleep 300"}
+    app = await make_app(client, **SOURCE, port=None, jobs=[job])
+    url = f"/api/v1/applications/{app['id']}"
+    assert (await deploy(client, app["id"]))["status"] == "active"
+    await client.post(f"{url}/jobs/slow/runs")
+    worker = Worker()
+    for _ in range(100):
+        await worker.tick()
+        (run,) = (await client.get(f"{url}/jobs/slow/runs")).json()
+        if run["started_at"]:
+            break
+        await asyncio.sleep(0.1)
+    (container,) = await docker.job_containers(ApplicationID(UUID(app["id"])))
+    deployment = (await client.post(f"{url}/deployments", json={})).json()["id"]
+    for _ in range(300):
+        await worker.tick()
+        state = (await client.get(f"/api/v1/deployments/{deployment}")).json()["status"]
+        # Active comes first, then the old container goes.
+        if state == "failed" or len(worker.running) == 1:
+            break
+        await asyncio.sleep(0.1)
+    assert state == "active"
+    health = await docker.health(container, "none")
+    assert health and health.is_running
+    assert len(await docker.application_containers(ApplicationID(UUID(app["id"])))) == 1
+    await client.post(f"/api/v1/job-runs/{run['id']}/cancel")
+    await drain(worker)
