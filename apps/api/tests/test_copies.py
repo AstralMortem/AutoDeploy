@@ -191,7 +191,7 @@ async def test_a_dump_cannot_run_commands(tmp_path: Path) -> None:
 
 @pytest.mark.docker
 async def test_a_silent_server_does_not_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(providers, "COPY_SECONDS", 1)
+    monkeypatch.setattr(providers, "COPY_SECONDS", 5)  # enough to start the container
     with pytest.raises(UpstreamFailed, match="in time"):
         await providers._outside("alpine:3", "sleep 60", {"MARK": "x"}, tmp_path / "dump")
     left = ["docker", "ps", "-aq", "--filter", "name=ad-copy-"]
