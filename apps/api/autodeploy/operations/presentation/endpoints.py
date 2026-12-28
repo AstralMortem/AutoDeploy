@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
-from autodeploy.identity.presentation.security import current_user, require_admin
+from autodeploy.identity.presentation.security import CurrentAccess, current_user, require_admin
 from autodeploy.operations.core.application.commands import (
     DeleteChannelCommand,
     DisconnectRemoteBackupsCommand,
@@ -42,9 +42,9 @@ Limit = Annotated[int, Query(ge=1, le=500)]
 
 @router.get("/events")
 async def list_events(
-    handler: providers.ListEvents, limit: Limit = 100, open_only: bool = False
+    handler: providers.ListEvents, access: CurrentAccess, limit: Limit = 100, open_only: bool = False
 ) -> list[EventOut]:
-    events = await handler.handle(ListEventsQuery(limit=limit, open_only=open_only))
+    events = await handler.handle(ListEventsQuery(limit=limit, open_only=open_only, projects=access.projects))
     return [EventOut.from_dto(event) for event in events]
 
 

@@ -44,7 +44,7 @@ no destructive cleanup without a dependency check.
 | 24 MySQL and MongoDB | `phase/24-more-databases` | done |
 | 25 Copy the data of a database from another server | `phase/25-copy-data` | done (from the same database versions and MariaDB; not from a managed provider) |
 | 26 Predefined applications from official images | `phase/26-catalog` | done (each of the 17 was installed once and deployed again) |
-| 27 Permissions for each project | `phase/27-permissions` | planned |
+| 27 Permissions for each project | `phase/27-permissions` | done (dashboards belong to a project by their name) |
 
 ## What changed from the original plan, and why
 

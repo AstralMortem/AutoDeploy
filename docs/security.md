@@ -1,14 +1,34 @@
 # Security model
 
 The operator is trusted. Repository code, Dockerfiles, app containers and the internet are not.
-Anyone allowed to deploy can run containers on the server, so give accounts only to people you
-would give a shell.
+An administrator or an editor of a project can run containers on the server, so give these only to people you
+would give a shell. Permissions keep colleagues out of each other's projects. They do not hold back an attacker.
+
+## Permissions
+
+| | Administrator | Editor of a project | Viewer of a project |
+|---|---|---|---|
+| Projects they see | all | only those they were added to | only those they were added to |
+| Applications, variables, databases, domains, jobs | change | change | look |
+| Passwords of databases | show | show | no |
+| Create, rename and delete projects, choose their members | yes | no | no |
+| Dashboards and alert rules | change all | look at those of the project | look at those of the project |
+| Users, settings, notifications, backups, audit log | yes | no | no |
+
+An administrator adds members at the bottom of the page of a project. API tokens can do what their user can.
+
+- A dashboard or alert rule belongs to a project when its name starts with the project's name and a colon, as those from
+  `autodeploy.yaml` do. Others, also the built-in dashboards, are for administrators: they show every project.
+- Everyone who is signed in sees the load of the server and the list of connected GitHub repositories.
+- The logs and variables of an application may hold secrets, and a viewer reads the logs.
+- After an upgrade from a version without permissions, every member is an editor of every project that existed.
 
 | Threat | Mitigation |
 |---|---|
 | Someone claims a fresh install | one-time setup token printed by the installer |
 | Password guessing | argon2id, per-account and per-IP limit stored in Postgres |
 | Stolen database dump | session tokens stored hashed; variables, credentials and GitHub key encrypted |
+| A member opens another project | one check for every endpoint, with the ids in its path; the answer is "not found" |
 | Leaked API token | stored hashed, read-only option, expiry, last use shown; cannot create tokens or change users or passwords |
 | CSRF | SameSite cookie and Origin check |
 | Forged webhook, replay | HMAC-SHA256 in constant time, unique delivery id |

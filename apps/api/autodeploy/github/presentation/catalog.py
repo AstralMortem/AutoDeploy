@@ -49,7 +49,6 @@ class CatalogEntry(Response):
 
 class InstallIn(BaseModel):
     name: AppName
-    environment_id: UUID | None = None  # None: in a new project with this name
 
 
 class Installed(Response):

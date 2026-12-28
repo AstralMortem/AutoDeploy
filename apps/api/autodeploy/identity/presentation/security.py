@@ -8,6 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from autodeploy.identity.core.application.commands import UseApiTokenCommand
 from autodeploy.identity.core.application.exceptions import AdminRequired, ReadOnlyApiToken
 from autodeploy.identity.core.application.queries import GetSessionQuery, SessionResultDTO, UserResultDTO
+from autodeploy.identity.core.domain.access import Access
 from autodeploy.identity.core.domain.enums import Role
 from autodeploy.identity.presentation.providers import GetSession, UseApiToken
 from autodeploy.shared.presentation.http.app import UNSAFE
@@ -29,6 +30,18 @@ Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_
 async def current_user(
     request: Request, bearer: Bearer, get_session: GetSession, use_token: UseApiToken
 ) -> UserResultDTO:
+    """Also refuses what is in the path when the user has no access to its project (autodeploy/access.py)."""
+    user = await _signed_in(request, bearer, get_session, use_token)
+    request.state.access = await request.app.state.authorize(request, user)
+    return user
+
+
+async def _signed_in(
+    request: Request,
+    bearer: HTTPAuthorizationCredentials | None,
+    get_session: GetSession,
+    use_token: UseApiToken,
+) -> UserResultDTO:
     """A browser or an API token. `request.state.email` is for the audit log."""
     if bearer is None:
         session = await current_session(request, get_session)
@@ -42,6 +55,15 @@ async def current_user(
 
 
 CurrentUser = Annotated[UserResultDTO, Depends(current_user)]
+
+
+async def current_access(request: Request, user: CurrentUser) -> Access:
+    """For lists over all projects: they have to leave out what the user may not see."""
+    access: Access = request.state.access
+    return access
+
+
+CurrentAccess = Annotated[Access, Depends(current_access)]
 
 
 async def require_admin(user: CurrentUser) -> UserResultDTO:

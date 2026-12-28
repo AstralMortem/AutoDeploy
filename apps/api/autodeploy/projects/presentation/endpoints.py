@@ -3,19 +3,24 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from autodeploy.identity.presentation.security import current_user
+from autodeploy.identity.core.domain.access import Access, Level
+from autodeploy.identity.presentation.security import CurrentAccess, current_user, require_admin
 from autodeploy.projects.core.application.commands import (
     ControlApplicationCommand,
     DeleteApplicationCommand,
     DeleteEnvironmentCommand,
     DeleteProjectCommand,
+    RemoveMemberCommand,
+    SetMemberCommand,
 )
 from autodeploy.projects.core.application.queries import (
     GetApplicationQuery,
     GetContainerLogsQuery,
     GetProjectQuery,
+    ListMembersQuery,
     ListProjectsQuery,
     ListVariablesQuery,
+    ProjectResultDTO,
 )
 from autodeploy.projects.core.domain.enums import ControlAction
 from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID, ProjectID
@@ -27,6 +32,8 @@ from autodeploy.projects.presentation.schemas import (
     EnvironmentIn,
     EnvironmentOut,
     EnvironmentUpdate,
+    MemberIn,
+    MemberOut,
     ProjectIn,
     ProjectOut,
     VariableImport,
@@ -36,31 +43,61 @@ from autodeploy.projects.presentation.schemas import (
 )
 
 router = APIRouter(dependencies=[Depends(current_user)])
+# Dashboards and alert rules belong to a project by its name, so only administrators choose names.
+_admin = [Depends(require_admin)]
+
+
+def _project(project: ProjectResultDTO, access: Access) -> ProjectOut:
+    can_edit = access.levels is None or access.levels[project.id] is Level.EDITOR
+    return ProjectOut.from_dto(project).model_copy(update={"can_edit": can_edit})
 
 
 @router.get("/projects", tags=["projects"])
-async def list_projects(handler: providers.ListProjects) -> list[ProjectOut]:
-    return [ProjectOut.from_dto(item) for item in await handler.handle(ListProjectsQuery())]
+async def list_projects(handler: providers.ListProjects, access: CurrentAccess) -> list[ProjectOut]:
+    found = await handler.handle(ListProjectsQuery())
+    return [_project(item, access) for item in found if access.sees(item.id)]
 
 
-@router.post("/projects", tags=["projects"], status_code=201)
+@router.post("/projects", tags=["projects"], status_code=201, dependencies=_admin)
 async def create_project(body: ProjectIn, handler: providers.CreateProject) -> ProjectOut:
     return ProjectOut.from_dto(await handler.handle(body.to_create()))
 
 
 @router.get("/projects/{project_id}", tags=["projects"])
-async def get_project(project_id: UUID, handler: providers.GetProject) -> ProjectOut:
-    return ProjectOut.from_dto(await handler.handle(GetProjectQuery(ProjectID(project_id))))
+async def get_project(project_id: UUID, handler: providers.GetProject, access: CurrentAccess) -> ProjectOut:
+    return _project(await handler.handle(GetProjectQuery(ProjectID(project_id))), access)
 
 
-@router.put("/projects/{project_id}", tags=["projects"], status_code=204)
+@router.put("/projects/{project_id}", tags=["projects"], status_code=204, dependencies=_admin)
 async def update_project(project_id: UUID, body: ProjectIn, handler: providers.UpdateProject) -> None:
     await handler.handle(body.to_update(project_id))
 
 
-@router.delete("/projects/{project_id}", tags=["projects"], status_code=204)
+@router.delete("/projects/{project_id}", tags=["projects"], status_code=204, dependencies=_admin)
 async def delete_project(project_id: UUID, handler: providers.DeleteProject) -> None:
     await handler.handle(DeleteProjectCommand(ProjectID(project_id)))
+
+
+@router.get("/projects/{project_id}/members", tags=["members"], dependencies=_admin)
+async def list_members(project_id: UUID, handler: providers.ListMembers) -> list[MemberOut]:
+    """Administrators are not listed: they see every project."""
+    return [
+        MemberOut.from_dto(item) for item in await handler.handle(ListMembersQuery(ProjectID(project_id)))
+    ]
+
+
+@router.put(
+    "/projects/{project_id}/members/{user_id}", tags=["members"], status_code=204, dependencies=_admin
+)
+async def set_member(project_id: UUID, user_id: UUID, body: MemberIn, handler: providers.SetMember) -> None:
+    await handler.handle(SetMemberCommand(ProjectID(project_id), user_id, body.level))
+
+
+@router.delete(
+    "/projects/{project_id}/members/{user_id}", tags=["members"], status_code=204, dependencies=_admin
+)
+async def remove_member(project_id: UUID, user_id: UUID, handler: providers.RemoveMember) -> None:
+    await handler.handle(RemoveMemberCommand(ProjectID(project_id), user_id))
 
 
 @router.post("/projects/{project_id}/environments", tags=["environments"], status_code=201)

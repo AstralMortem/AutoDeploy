@@ -53,7 +53,7 @@ Applications deployed before the stack was added get their `OTEL_*` variables wi
 Four dashboards under **Monitoring** come with AutoDeploy: Applications, Containers, Logs and
 Monitoring stack. They cannot be changed, because an upgrade may replace them; **Duplicate** makes a copy that can.
 
-Everybody who can sign in sees every dashboard, so also the logs of every project. Only administrators can edit:
+Members see only the dashboards and alert rules of [their projects](security.md#permissions). Only administrators can edit:
 other users run saved queries only. Dashboards are in AutoDeploy's database, and so in its backups.
 
 | Panel | Query |

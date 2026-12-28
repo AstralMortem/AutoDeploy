@@ -169,14 +169,14 @@ async def test_only_administrators_write_queries(
 
     member = {"email": "member@example.com", "password": ADMIN["password"]}
     assert (await client.post("/api/v1/users", json={**member, "role": "member"})).status_code == 201
+    listed = (await client.get(URL)).json()
     client.cookies.clear()
     assert (await client.get(URL)).status_code == 401
     assert (await client.post("/api/v1/auth/login", json=member)).status_code == 200
-    listed = (await client.get(URL)).json()
+    assert (await client.get(URL)).json() == []  # the built-in ones show every project
     assert (await client.get(f"{URL}/preview/panel", params=preview)).status_code == 403
     assert (await client.get(f"{URL}/preview/values", params=variable)).status_code == 403
     assert (await client.post(URL, json={"name": "Shop"})).status_code == 403
-    assert (await client.put(f"{URL}/{listed[0]['id']}", json={"name": "Shop"})).status_code == 403
-    assert (await client.delete(f"{URL}/{listed[0]['id']}")).status_code == 403
-    answers.append(vector())
-    assert (await client.get(f"{URL}/{listed[3]['id']}/panels/0")).status_code == 200
+    assert (await client.put(f"{URL}/{listed[0]['id']}", json={"name": "Shop"})).status_code == 404
+    assert (await client.delete(f"{URL}/{listed[0]['id']}")).status_code == 404
+    assert (await client.get(f"{URL}/{listed[3]['id']}/panels/0")).status_code == 404

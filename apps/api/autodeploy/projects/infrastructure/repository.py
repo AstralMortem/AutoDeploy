@@ -1,19 +1,29 @@
 from collections.abc import Iterable
 from datetime import datetime
+from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from autodeploy.identity.core.domain.access import Level
 from autodeploy.projects.core.domain.entities import Application, Environment, Project, Variable
 from autodeploy.projects.core.domain.enums import RuntimeStatus, Source
 from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID, ProjectID, VariableID
 from autodeploy.projects.core.domain.repository import (
     IApplicationRepository,
     IEnvironmentRepository,
+    IProjectMemberRepository,
     IProjectRepository,
     IVariableRepository,
 )
 from autodeploy.projects.core.domain.value_objects import AppConfig
-from autodeploy.projects.infrastructure.orm import ApplicationORM, EnvironmentORM, ProjectORM, VariableORM
+from autodeploy.projects.infrastructure.orm import (
+    ApplicationORM,
+    EnvironmentORM,
+    ProjectMemberORM,
+    ProjectORM,
+    VariableORM,
+)
 from autodeploy.shared.infrastructure.db.repository import BaseSARepository
 
 
@@ -220,3 +230,28 @@ class SAVariableRepository(BaseSARepository[Variable, VariableORM, VariableID], 
     async def list_for(self, application_id: ApplicationID) -> list[Variable]:
         query = select(VariableORM).where(VariableORM.application_id == application_id.value)
         return await self._all(query.order_by(VariableORM.name))
+
+
+class SAProjectMemberRepository(IProjectMemberRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def list_for(self, project_id: ProjectID) -> dict[UUID, Level]:
+        found = await self._session.execute(
+            select(ProjectMemberORM.user_id, ProjectMemberORM.level).where(
+                ProjectMemberORM.project_id == project_id.value
+            )
+        )
+        return {user_id: Level(level) for user_id, level in found}
+
+    async def put(self, project_id: ProjectID, user_id: UUID, level: Level) -> None:
+        await self._session.merge(
+            ProjectMemberORM(project_id=project_id.value, user_id=user_id, level=level.value)
+        )
+
+    async def remove(self, project_id: ProjectID, user_id: UUID) -> None:
+        await self._session.execute(
+            delete(ProjectMemberORM).where(
+                ProjectMemberORM.project_id == project_id.value, ProjectMemberORM.user_id == user_id
+            )
+        )

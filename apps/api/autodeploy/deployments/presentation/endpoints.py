@@ -34,7 +34,7 @@ from autodeploy.deployments.presentation.schemas import (
     JobRunOut,
     JobRunSummary,
 )
-from autodeploy.identity.presentation.security import CurrentUser, current_user
+from autodeploy.identity.presentation.security import CurrentAccess, CurrentUser, current_user
 from autodeploy.projects.core.domain.ids import ApplicationID
 
 router = APIRouter(tags=["deployments"], dependencies=[Depends(current_user)])
@@ -43,6 +43,7 @@ router = APIRouter(tags=["deployments"], dependencies=[Depends(current_user)])
 @router.get("/deployments")
 async def list_deployments(
     handler: providers.ListDeployments,
+    access: CurrentAccess,
     application_id: UUID | None = None,
     before: UUID | None = None,
     limit: int = 30,
@@ -51,6 +52,7 @@ async def list_deployments(
         application_id=ApplicationID(application_id) if application_id else None,
         before=DeploymentID(before) if before else None,
         limit=limit,
+        projects=access.projects,
     )
     return [DeploymentOut.from_dto(item) for item in await handler.handle(query)]
 

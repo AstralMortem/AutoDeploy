@@ -1,5 +1,7 @@
 from datetime import timedelta
+from uuid import UUID
 
+from autodeploy.observability.core.domain.enums import IssueStatus
 from autodeploy.operations.core.application.commands import PurgeHistoryCommand, RecordAuditCommand
 from autodeploy.operations.core.application.ports import IOperationsUnitOfWork
 from autodeploy.operations.core.application.queries import (
@@ -8,7 +10,8 @@ from autodeploy.operations.core.application.queries import (
     ListAuditQuery,
     ListEventsQuery,
 )
-from autodeploy.operations.core.domain.entities import AuditEntry
+from autodeploy.operations.core.domain.entities import AuditEntry, Event
+from autodeploy.projects.core.application.services import visible_applications
 from autodeploy.shared.core.application.handlers import CommandHandler, QueryHandler
 from autodeploy.shared.core.domain import clock
 
@@ -19,8 +22,28 @@ class ListEventsQueryHandler(QueryHandler[ListEventsQuery, list[EventResultDTO]]
 
     async def handle(self, query: ListEventsQuery) -> list[EventResultDTO]:
         async with self._uow:
-            events = await self._uow.events.list_newest(query.limit, open_only=query.open_only)
+            if query.projects is None:
+                events = await self._uow.events.list_newest(query.limit, open_only=query.open_only)
+            else:
+                events = await self._of_projects(query, query.projects)
         return [EventResultDTO.from_entity(event) for event in events]
+
+    async def _of_projects(self, query: ListEventsQuery, projects: frozenset[UUID]) -> list[Event]:
+        applications = {item.id for item in await visible_applications(self._uow, projects)}
+        links = {f"/projects/{id}" for id in projects} | {f"/applications/{id}" for id in applications}
+        # shortcut: looks through the newest 500 of all projects, store the project with the event if that
+        # is too few.
+        events = await self._uow.events.list_newest(500, open_only=query.open_only)
+        issues = await self._uow.issues.list_newest(
+            500, status=IssueStatus.OPEN, application_ids=applications
+        )
+        links |= {f"/errors/{issue.id}" for issue in issues}
+        deployments = await self._uow.deployments.list_newest(500, among=applications)
+        links |= {f"/deployments/{deployment.id}" for deployment in deployments}
+        # What the link leads to. Others, such as a full disk, are for administrators.
+        return [event for event in events if "/".join((event.link or "").split("/")[:3]) in links][
+            : query.limit
+        ]
 
 
 class ListAuditQueryHandler(QueryHandler[ListAuditQuery, list[AuditEntryDTO]]):

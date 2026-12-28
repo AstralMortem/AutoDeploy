@@ -50,7 +50,9 @@ GetMetrics = Annotated[
 SearchTraces = Annotated[
     SearchTracesQueryHandler, provide(lambda: SearchTracesQueryHandler(SAUnitOfWork(), get_telemetry()))
 ]
-GetTrace = Annotated[GetTraceQueryHandler, provide(lambda: GetTraceQueryHandler(get_telemetry()))]
+GetTrace = Annotated[
+    GetTraceQueryHandler, provide(lambda: GetTraceQueryHandler(SAUnitOfWork(), get_telemetry()))
+]
 ListDashboards = Annotated[
     ListDashboardsQueryHandler,
     provide(lambda: ListDashboardsQueryHandler(SAUnitOfWork(), built_in_dashboards())),

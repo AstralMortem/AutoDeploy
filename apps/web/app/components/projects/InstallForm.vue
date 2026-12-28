@@ -5,24 +5,25 @@ const props = defineProps<{ entry: CatalogEntry, environmentId?: string }>()
 const emit = defineEmits<{ close: [] }>()
 
 const NEW = 'new'
+const isAdmin = useIsAdmin()
 const reserved = ['postgres', 'mysql', 'mongodb', 'redis', 'rabbitmq']
 const { data: projects } = useApi<Project[]>('/projects')
 const places = computed(() => [
-  { label: 'A new project', value: NEW },
-  ...(projects.value ?? []).flatMap(project => project.environments
+  ...(isAdmin.value ? [{ label: 'A new project', value: NEW }] : []),
+  ...(projects.value ?? []).filter(project => project.can_edit).flatMap(project => project.environments
     .filter(item => !item.preview_number)
     .map(item => ({ label: `${project.name} / ${item.name}`, value: item.id })))
 ])
 const state = reactive({
   name: reserved.includes(props.entry.id) ? `${props.entry.id}-server` : props.entry.id,
-  place: props.environmentId ?? NEW
+  place: props.environmentId ?? (isAdmin.value ? NEW : undefined)
 })
 const { pending, run } = useAction()
 const installed = ref<InstalledApplication>()
 
 const submit = () => run(async () => {
-  const body = { name: state.name, environment_id: state.place === NEW ? null : state.place }
-  installed.value = await api<InstalledApplication>(`/catalog/${props.entry.id}`, { method: 'POST', body })
+  const url = `/catalog/${props.entry.id}${state.place === NEW ? '' : `/environments/${state.place}`}`
+  installed.value = await api<InstalledApplication>(url, { method: 'POST', body: { name: state.name } })
 })
 </script>
 
@@ -86,6 +87,8 @@ const submit = () => run(async () => {
           <USelect
             v-model="state.place"
             :items="places"
+            placeholder="Choose an environment"
+            required
             class="w-full"
           />
         </UFormField>

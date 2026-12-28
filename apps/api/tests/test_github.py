@@ -554,10 +554,14 @@ async def test_monitoring_in_blueprint(client: httpx.AsyncClient, fake: FakeGitH
 
     # Queries can read everything, so a member's request changes no dashboards or rules.
     member = {"email": "m@example.com", "password": ADMIN["password"]}
-    await client.post("/api/v1/users", json={**member, "role": "member"})
+    user = (await client.post("/api/v1/users", json={**member, "role": "member"})).json()["id"]
+    projects = (await client.get("/api/v1/projects")).json()
+    owner = next(item["id"] for item in projects if item["environments"][0]["id"] in apply)
+    await client.put(f"/api/v1/projects/{owner}/members/{user}", json={"level": "editor"})
     await client.post("/api/v1/auth/login", json=member)
     fake.blueprint = example
     assert (await client.post(apply, json=REF)).status_code == 202
+    refused = await client.post("/api/v1/github/projects", json={**REF, "name": "third"})
+    assert refused.status_code == 403
+    await client.post("/api/v1/auth/login", json=ADMIN)
     assert (await rule())["content"]["threshold"] == 7
-    assert (await client.post("/api/v1/github/projects", json={**REF, "name": "third"})).status_code == 201
-    assert "third: Overview" not in await own()

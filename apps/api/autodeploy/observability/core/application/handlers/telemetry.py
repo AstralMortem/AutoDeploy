@@ -9,7 +9,7 @@ from autodeploy.observability.core.application.queries import (
     SpanDTO,
     TraceDTO,
 )
-from autodeploy.projects.core.application.services import get_application
+from autodeploy.projects.core.application.services import get_application, visible_applications
 from autodeploy.shared.core.application.handlers import QueryHandler
 
 DEPLOYMENTS = 50
@@ -45,9 +45,11 @@ class SearchTracesQueryHandler(_TelemetryQueries, QueryHandler[SearchTracesQuery
         return await self._telemetry.traces(query)
 
 
-class GetTraceQueryHandler(QueryHandler[GetTraceQuery, list[SpanDTO]]):
-    def __init__(self, telemetry: ITelemetry) -> None:
-        self._telemetry = telemetry
-
+class GetTraceQueryHandler(_TelemetryQueries, QueryHandler[GetTraceQuery, list[SpanDTO]]):
     async def handle(self, query: GetTraceQuery) -> list[SpanDTO]:
-        return await self._telemetry.trace(query.trace_id)
+        spans = await self._telemetry.trace(query.trace_id)
+        if query.projects is None:
+            return spans
+        async with self._uow:  # a trace can lead through applications of other projects
+            visible = {item.service_name for item in await visible_applications(self._uow, query.projects)}
+        return [span for span in spans if span.service in visible]
