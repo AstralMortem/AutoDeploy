@@ -36,7 +36,8 @@ async function submit() {
       variant="soft"
     />
     <template #body>
-      <UForm
+      <AppForm
+        :schema="resourceSchema"
         :state="state"
         class="space-y-4"
         @submit="submit"
@@ -54,7 +55,6 @@ async function submit() {
           <UInput
             v-model="state.name"
             placeholder="main-db"
-            pattern="[a-z]([a-z0-9\-]{0,38}[a-z0-9])?"
             required
             class="w-full"
           />
@@ -64,7 +64,7 @@ async function submit() {
           label="Create"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </template>
   </UModal>
 </template>

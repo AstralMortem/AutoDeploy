@@ -24,7 +24,13 @@ async def current_session(request: Request, handler: GetSession) -> SessionResul
 CurrentSession = Annotated[SessionResultDTO, Depends(current_session)]
 
 
-Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
+_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="ApiToken",
+    bearerFormat="ad_...",
+    description="An API token from the panel, under Account.",
+)
+Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(_scheme)]
 
 
 async def current_user(

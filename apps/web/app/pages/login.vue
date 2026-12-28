@@ -17,7 +17,8 @@ async function submit() {
 </script>
 
 <template>
-  <UForm
+  <AppForm
+    :schema="loginSchema"
     :state="state"
     class="space-y-4"
     @submit="submit"
@@ -58,5 +59,5 @@ async function submit() {
       block
       :loading="pending"
     />
-  </UForm>
+  </AppForm>
 </template>

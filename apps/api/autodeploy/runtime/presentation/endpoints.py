@@ -8,8 +8,8 @@ from autodeploy.runtime.presentation.schemas import ServerStatus
 router = APIRouter(prefix="/infrastructure", tags=["infrastructure"], dependencies=[Depends(current_user)])
 
 
-@router.get("/server")
+@router.get("/server", summary="Load of the server")
 async def server(handler: providers.GetServerStatus) -> ServerStatus | None:
-    """Last status reported by the worker; empty until it has run once."""
+    """CPU, memory and disk, as last reported by the worker. Null until it has run once."""
     status = await handler.handle(GetServerStatusQuery())
     return ServerStatus.from_dto(status) if status else None

@@ -60,47 +60,120 @@ def explain(error: ValidationError) -> str:
 
 class Volume(BaseModel):
     name: Name
-    path: str = Field(pattern=r"^/[^:\x00]+$", max_length=200)
+    path: str = Field(
+        pattern=r"^/[^:\x00]+$", max_length=200, description="Folder in the container", examples=["/data"]
+    )
 
 
 class Job(BaseModel):
     name: Name
-    command: str = Field(min_length=1, max_length=2000)
-    schedule: str | None = Field(default=None, min_length=1, max_length=100)  # cron, in UTC
-    timeout_minutes: int = Field(default=60, ge=1, le=1440)
+    command: str = Field(
+        min_length=1,
+        max_length=2000,
+        description="Runs in a shell, in a new container of the image that is live",
+        examples=["python manage.py cleanup"],
+    )
+    schedule: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description="cron with five fields, in UTC. Null: only when somebody starts it",
+        examples=["0 3 * * *"],
+    )
+    timeout_minutes: int = Field(default=60, ge=1, le=1440, description="It is stopped after this time")
 
 
 class AppConfig(BaseModel):
     """The format of each field. How they depend on each other is up to the domain's AppConfig."""
 
-    source: Literal["image", "github", "git"] = "image"
-    image: Annotated[str, AfterValidator(_image), Field(max_length=300)] | None = None
-    installation_id: int | None = None
-    repository: Repository | None = None
-    # Public repositories elsewhere. No credentials: they would end up in logs and API responses.
-    git_url: str | None = Field(default=None, pattern=r"^https://[\w.-]+(:\d+)?/[\w./~-]+$", max_length=300)
-    branch: GitRef | None = None
-    auto_deploy: bool = True
-    # Globs from the repository root. A push that changes none of them does not deploy.
-    watch_paths: list[Annotated[str, Field(pattern=r"^[^/\s][^\x00\n]*$", max_length=200)]] = Field(
-        default=[], max_length=50
+    source: Literal["image", "github", "git"] = Field(
+        default="image",
+        description="image: pull an image. github: build a repository of the GitHub App. git: build a "
+        "public one",
     )
-    build_strategy: Literal["dockerfile", "static"] = "dockerfile"
-    build_context: RelativePath = "."
-    dockerfile_path: RelativePath = "Dockerfile"  # relative to the build context
-    build_command: str | None = Field(default=None, max_length=2000)  # static sites only
-    static_output: RelativePath = "dist"
+    image: Annotated[str, AfterValidator(_image), Field(max_length=300)] | None = Field(
+        default=None, description="For the source image", examples=["ghcr.io/owner/app:1.2"]
+    )
+    installation_id: int | None = Field(
+        default=None, description="For the source github: see /github/repositories"
+    )
+    repository: Repository | None = Field(
+        default=None, description="For the source github: owner and name", examples=["octocat/hello-world"]
+    )
+    # Public repositories elsewhere. No credentials: they would end up in logs and API responses.
+    git_url: str | None = Field(
+        default=None,
+        pattern=r"^https://[\w.-]+(:\d+)?/[\w./~-]+$",
+        max_length=300,
+        description="For the source git: a public repository, without credentials",
+        examples=["https://gitlab.com/owner/app.git"],
+    )
+    branch: GitRef | None = Field(
+        default=None, description="Needed for the sources github and git", examples=["main"]
+    )
+    auto_deploy: bool = Field(
+        default=True, description="Deploy on every push to `branch`. Only for the source github"
+    )
+    watch_paths: list[Annotated[str, Field(pattern=r"^[^/\s][^\x00\n]*$", max_length=200)]] = Field(
+        default=[],
+        max_length=50,
+        description="Globs from the root of the repository. Pushes that change none of them do not "
+        "deploy. Empty: all do",
+        examples=[["apps/api/**"]],
+    )
+    build_strategy: Literal["dockerfile", "static"] = Field(
+        default="dockerfile",
+        description="static: run `build_command` and serve `static_output` with a web server",
+    )
+    build_context: RelativePath = Field(default=".", description="Folder in the repository to build")
+    dockerfile_path: RelativePath = Field(default="Dockerfile", description="Relative to `build_context`")
+    build_command: str | None = Field(
+        default=None,
+        max_length=2000,
+        description="Static sites only. Null: nothing to build",
+        examples=["npm ci && npm run build"],
+    )
+    static_output: RelativePath = Field(
+        default="dist", description="Static sites only: the folder with the result"
+    )
 
-    start_command: str | None = Field(default=None, max_length=2000)
-    port: int | None = Field(default=None, ge=1, le=65535)
-    health_path: str | None = Field(default=None, pattern=r"^/\S*$", max_length=200)
-    health_timeout: int = Field(default=60, ge=5, le=900)
-    metrics_port: int | None = Field(default=None, ge=1, le=65535)
+    start_command: str | None = Field(
+        default=None, max_length=2000, description="Instead of the one in the image. Null: that of the image"
+    )
+    port: int | None = Field(
+        default=None,
+        ge=1,
+        le=65535,
+        description="Where the application listens. Null: it has none, such as a worker, and gets no domains",
+        examples=[8000],
+    )
+    health_path: str | None = Field(
+        default=None,
+        pattern=r"^/\S*$",
+        max_length=200,
+        description="Has to answer with success before traffic moves here. Null: an open port is enough",
+        examples=["/healthz"],
+    )
+    health_timeout: int = Field(
+        default=60, ge=5, le=900, description="Seconds until a deployment without a healthy container fails"
+    )
+    metrics_port: int | None = Field(
+        default=None, ge=1, le=65535, description="Prometheus metrics are read here. Null: not at all"
+    )
     metrics_path: str = Field(default="/metrics", pattern=r"^/\S*$", max_length=200)
-    memory_mb: int = Field(default=512, ge=16, le=1_048_576)
-    cpus: float = Field(default=1.0, ge=0.1, le=256)
-    volumes: list[Volume] = Field(default=[], max_length=20)
-    strategy: Literal["rolling", "recreate"] = "rolling"
+    memory_mb: int = Field(
+        default=512, ge=16, le=1_048_576, description="Memory limit. The container is killed above it"
+    )
+    cpus: float = Field(default=1.0, ge=0.1, le=256, description="CPU limit, in cores")
+    volumes: list[Volume] = Field(
+        default=[],
+        max_length=20,
+        description="Folders that outlive the container. They need the strategy recreate",
+    )
+    strategy: Literal["rolling", "recreate"] = Field(
+        default="rolling",
+        description="rolling: start the new container first. recreate: stop the old one first",
+    )
     jobs: list[Job] = Field(default=[], max_length=20)
 
 
@@ -143,9 +216,12 @@ class AppChanges(AppConfig):
 class AppSummary(Response):
     id: UUID
     name: str
-    runtime_status: str
-    stopped: bool
-    deleting: bool
+    runtime_status: str = Field(
+        description="none, starting, running, crashing or stopped, as last seen by the worker",
+        examples=["running"],
+    )
+    stopped: bool = Field(description="Somebody stopped it. It stays so until it is started or deployed")
+    deleting: bool = Field(description="Is being deleted in the background")
     port: int | None
 
 
@@ -180,11 +256,13 @@ class EnvironmentOut(Response):
     id: UUID
     name: str
     applications: list[AppSummary]
-    previews_enabled: bool
-    preview_of: UUID | None
+    previews_enabled: bool = Field(description="Pull requests get a copy of this environment")
+    preview_of: UUID | None = Field(
+        description="Id of the environment that this preview copies. Null: not a preview"
+    )
     preview_repository: str | None
-    preview_number: int | None
-    expires_at: datetime | None
+    preview_number: int | None = Field(description="Of the pull request")
+    expires_at: datetime | None = Field(description="Previews are deleted 7 days after the last push")
 
 
 class ProjectIn(BaseModel):
@@ -206,11 +284,11 @@ class ProjectOut(Response):
     id: UUID
     created_at: datetime
     environments: list[EnvironmentOut]
-    can_edit: bool = True  # whoever asks
+    can_edit: bool = Field(default=True, description="Whether you may change it")
 
 
 class MemberIn(BaseModel):
-    level: Level
+    level: Level = Field(description="viewer: look only. editor: also change what is in the project")
 
 
 class MemberOut(Response):
@@ -235,10 +313,11 @@ class EnvironmentUpdate(BaseModel):
 
 class VariableIn(BaseModel):
     name: VariableName
-    # None keeps the stored value: the API never returned it, so the client cannot send it back.
-    value: str | None = Field(max_length=65536)
-    is_secret: bool = True
-    is_build: bool = False
+    value: str | None = Field(max_length=65536, description="Null keeps the stored value")
+    is_secret: bool = Field(
+        default=True, description="The API never returns the value, and deployment logs hide it"
+    )
+    is_build: bool = Field(default=False, description="Also available while the image is built")
 
     def to_input(self) -> VariableInput:
         return VariableInput(
@@ -254,14 +333,16 @@ def to_replace_variables(application_id: UUID, body: list[VariableIn]) -> Replac
 
 class VariableOut(Response):
     name: str
-    value: str | None
+    value: str | None = Field(description="Null for secrets")
     is_secret: bool
     is_build: bool
 
 
 class VariableImport(BaseModel):
-    text: str = Field(max_length=1_000_000)
-    is_secret: bool = True
+    text: str = Field(
+        max_length=1_000_000, description="Content of a .env file", examples=["LOG_LEVEL=info\nWORKERS=2"]
+    )
+    is_secret: bool = Field(default=True, description="For all variables in the text")
 
     def to_dto(self, application_id: UUID) -> ImportVariablesCommand:
         return ImportVariablesCommand(

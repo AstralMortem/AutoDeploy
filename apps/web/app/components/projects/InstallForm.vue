@@ -61,8 +61,9 @@ const submit = () => run(async () => {
           :to="`/projects/${installed.project_id}`"
         />
       </div>
-      <UForm
+      <AppForm
         v-else
+        :schema="installSchema"
         :state="state"
         class="space-y-4"
         @submit="submit"
@@ -75,8 +76,6 @@ const submit = () => run(async () => {
           <UInput
             v-model="state.name"
             required
-            pattern="[a-z]([a-z0-9\-]{0,38}[a-z0-9])?"
-            title="Lowercase letters, digits and dashes"
             class="w-full"
           />
         </UFormField>
@@ -103,7 +102,7 @@ const submit = () => run(async () => {
           label="Install"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </template>
   </UModal>
 </template>

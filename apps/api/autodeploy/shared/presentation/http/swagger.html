@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- Public, so it must not say anything about the API. The schema itself needs a session or an API token. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AutoDeploy API</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css"
+      integrity="sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc" crossorigin="anonymous">
+    <style>
+      body { margin: 0; background: #fff; color: #222; font: 16px/1.5 system-ui, sans-serif; }
+      #login { max-width: 26rem; margin: 15vh auto; padding: 0 1rem; }
+      #login input, #login button { box-sizing: border-box; width: 100%; padding: .6rem; margin-top: .5rem; font: inherit; }
+      #problem { color: #b00020; }
+    </style>
+  </head>
+  <body>
+    <form id="login" hidden>
+      <h1>AutoDeploy API</h1>
+      <label for="token">API token</label>
+      <input id="token" type="password" autocomplete="off" placeholder="ad_..." required>
+      <button>Open</button>
+      <p id="problem" role="alert"></p>
+      <p>Create one in the panel, under Account. This page forgets it when you close or reload it.
+        Or <a href="/login">sign in</a> and come back.</p>
+    </form>
+    <div id="docs"></div>
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js"
+      integrity="sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+" crossorigin="anonymous"></script>
+    <script>
+      const login = document.getElementById('login')
+      const problem = document.getElementById('problem')
+
+      async function open(token) {
+        const headers = token ? { Authorization: `Bearer ${token}` } : {}
+        const response = await fetch('/api/openapi.json', { headers })
+        login.hidden = response.ok
+        if (!response.ok) {
+          problem.textContent = token ? (await response.json()).detail : ''
+          return
+        }
+        if (!window.SwaggerUIBundle) throw new Error('Swagger UI could not be loaded from cdn.jsdelivr.net')
+        const ui = SwaggerUIBundle({
+          spec: await response.json(),
+          dom_id: '#docs',
+          deepLinking: true,
+          docExpansion: 'none',
+          filter: true,
+          validatorUrl: null,
+          onComplete: () => token && ui.preauthorizeApiKey('ApiToken', token),
+        })
+      }
+
+      function start(token) {
+        open(token).catch((error) => {
+          login.hidden = false
+          problem.textContent = error.message
+        })
+      }
+
+      login.addEventListener('submit', (event) => {
+        event.preventDefault()
+        start(document.getElementById('token').value.trim())
+      })
+      start()
+    </script>
+  </body>
+</html>

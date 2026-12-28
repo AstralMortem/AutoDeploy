@@ -17,7 +17,7 @@ plane, and apps get no network path to platform metadata.
 
 ## 3. Every module is split into core, infrastructure and presentation
 *Alternatives:* `models / service / router / jobs` with the SQLAlchemy session as repository and unit of
-work. Phases 0 to 9 were built that way.
+work. The first versions were built that way.
 **Decision:** a modular monolith with commands, queries and handlers (CQRS on one database), repositories
 behind protocols, and import rules checked by a tool. See
 [architecture.md](architecture.md#backend-modules-appsapiautodeploy).
@@ -55,7 +55,7 @@ steps execute inside its nested, unprivileged sandboxes.
 
 ## 8. No registry
 **Decision:** images stay in the local engine; the last five per app are kept for rollback.
-*Trade-off:* remote servers (phase 10) will need one.
+*Trade-off:* applications cannot run on other servers, which is [out of scope](scope.md) anyway.
 
 ## 9. SPA served by the API
 **Decision:** `nuxt generate` output is copied into the API image. Same origin, so no CORS and strict cookies.
@@ -65,7 +65,7 @@ steps execute inside its nested, unprivileged sandboxes.
 Revocation is a delete. CSRF: `SameSite=Lax` plus an `Origin` check on every unsafe method.
 
 ## 11. The observability stack is part of this repository
-*Alternatives:* reference a checkout of the separate observability repository plus an override (phases 7 to 11).
+*Alternatives:* reference a checkout of the separate observability repository plus an override, as earlier versions did.
 **Decision:** its files are copied to `observability/` and fitted to AutoDeploy; the separate repository is not used
 any more. Two repositories had to be cloned and changed together, and most of the other one served setups this
 platform replaces: Coolify, a host nginx, agents on other servers.
@@ -91,5 +91,33 @@ be replaced on its own.
 **Decision:** FastMCP turns the OpenAPI schema into tools, in the API process. Each call is a request to our own API with
 the caller's token, so there is one place for permissions, validation and audit, and a new endpoint is a tool at once if its
 tag is in `TAGS` in `autodeploy/mcp.py`.
-*Trade-off:* about 64 tools, described by endpoint names and docstrings; about 55 MB of memory in the API.
+*Trade-off:* 74 tools, described by endpoint names and docstrings; about 55 MB of memory in the API.
 *Operations:* names of endpoint functions are now public: renaming one renames its tool and OpenAPI operation.
+
+## 15. Setup needs a token
+An open setup page belongs to whoever reaches the port first.
+**Decision:** the installer prints a one-time token, and only its owner can create the first administrator.
+
+## 16. The observability stack joins the environments, not the other way round
+*Alternatives:* one shared network for telemetry that every application joins.
+**Decision:** Alloy is attached to the network of each environment. Loki, Prometheus and Tempo have no login, and a shared network
+would connect all environments with each other.
+*Trade-off:* the worker has to attach it again whenever a container is recreated.
+
+## 17. No Docker Compose applications
+*Alternatives:* run a `docker-compose.yml` as it is.
+**Decision:** a system of several containers is several applications in one environment. A Compose file can mount `/` or the Docker socket,
+so running one from a repository would give that repository the server. Files are [converted](migration.md#applications) instead.
+
+## 18. No previews for forks
+**Decision:** only pull requests from branches of the same repository get a preview. Building a fork with real variables would give
+them to a stranger.
+
+## 19. Rollback uses old variables and current passwords
+**Decision:** each deployment keeps an encrypted copy of its variables, so a rollback brings back what really ran. Passwords of shared
+services are read at that moment, so replacing one does not break rollbacks.
+
+## 20. Swagger UI from a CDN
+*Alternatives:* put its files into the image.
+**Decision:** `/api/docs` loads one fixed version from jsDelivr with a checksum (SRI), so a changed file is refused.
+*Trade-off:* the page needs internet access in the browser. About 1.5 MB of files less to ship and update.

@@ -11,9 +11,10 @@ const { data: blueprint, status, error, execute, clear } = useLazyAsyncData(`blu
 
 watch(() => [repository.value.repository, repository.value.branch], ([name, branch]) => {
   clear()
-  secrets.value = {}
   if (name && branch) execute()
 }, { immediate: true })
+// Empty ones have to exist, or the form does not know that they are missing.
+watch(blueprint, value => secrets.value = Object.fromEntries((value?.secrets ?? []).map(name => [name, ''])), { immediate: true })
 watch(() => status.value === 'success' && !!blueprint.value, value => ready.value = value, { immediate: true })
 </script>
 
@@ -39,7 +40,7 @@ watch(() => status.value === 'success' && !!blueprint.value, value => ready.valu
         v-for="name in blueprint.secrets"
         :key="name"
         :label="name"
-        :name="name"
+        :name="`secrets.${name}`"
         help="Every application that lists this secret gets this value."
       >
         <UInput

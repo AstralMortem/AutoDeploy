@@ -37,8 +37,9 @@ const submit = () => run(async () => {
     @update:open="emit('close')"
   >
     <template #body>
-      <UForm
+      <AppForm
         id="rule"
+        :schema="ruleSchema"
         :state="state"
         class="space-y-4"
         @submit="submit"
@@ -48,16 +49,19 @@ const submit = () => run(async () => {
           :hours="24"
           :values="{}"
         />
-        <UFormField label="Name">
+        <UFormField
+          label="Name"
+          name="name"
+        >
           <UInput
             v-model="state.name"
             required
-            maxlength="100"
             class="w-full"
           />
         </UFormField>
         <UFormField
           label="Query"
+          name="content.expression"
           :help="`${state.content.source === 'loki' ? 'LogQL that counts lines' : 'PromQL'}. Group it by the labels that tell alerts apart, for example sum by (service, env).`"
         >
           <UTextarea
@@ -65,7 +69,6 @@ const submit = () => run(async () => {
             required
             autoresize
             :rows="3"
-            maxlength="4000"
             spellcheck="false"
             class="w-full"
             :ui="{ base: 'font-mono' }"
@@ -95,6 +98,7 @@ const submit = () => run(async () => {
           </UFormField>
           <UFormField
             label="Limit"
+            name="content.threshold"
             :help="state.content.unit === 'state' ? 'Up is 1 and down is 0: choose below 1' : 'In the unit of the query'"
           >
             <UInput
@@ -107,6 +111,7 @@ const submit = () => run(async () => {
           </UFormField>
           <UFormField
             label="For how many minutes"
+            name="content.minutes"
             help="0: at once"
           >
             <UInputNumber
@@ -127,13 +132,13 @@ const submit = () => run(async () => {
         </div>
         <UFormField
           label="What to do"
+          name="content.description"
           help="Part of the message"
         >
           <UTextarea
             v-model="state.content.description"
             autoresize
             :rows="2"
-            maxlength="500"
             class="w-full"
           />
         </UFormField>
@@ -141,7 +146,7 @@ const submit = () => run(async () => {
           v-model="state.enabled"
           label="On"
         />
-      </UForm>
+      </AppForm>
     </template>
     <template #footer>
       <UButton

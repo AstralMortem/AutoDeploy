@@ -80,7 +80,7 @@ def read(content: str) -> Any:
 
 
 class ImportIn(BaseModel):
-    content: str = Field(min_length=1, max_length=3_000_000)
+    content: str = Field(min_length=1, max_length=3_000_000, description="The file as text: JSON or YAML")
 
 
 class MonitoringImport(Response):
@@ -89,8 +89,8 @@ class MonitoringImport(Response):
 
     dashboards: list[DashboardIn]
     rules: list[AlertRuleIn]
-    notes: list[str]
-    yaml: str
+    notes: list[str] = Field(description="What could not be translated, or has to be checked")
+    yaml: str = Field(description="The same as a part of an autodeploy.yaml")
 
     @classmethod
     def read(cls, content: str) -> Self:

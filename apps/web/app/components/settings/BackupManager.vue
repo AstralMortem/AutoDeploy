@@ -42,7 +42,8 @@ const isRestorable = (item: BackupItem) => /^(databases|volumes)\//.test(item.pa
       Contains the platform, application databases, volumes and the encryption key. Not included: Redis and RabbitMQ
       content. They are in <code>backups</code> of the installation directory.
     </p>
-    <UForm
+    <AppForm
+      :schema="backupSchema"
       :state="state"
       class="flex flex-wrap items-end gap-4"
       @submit="save"
@@ -60,7 +61,10 @@ const isRestorable = (item: BackupItem) => /^(databases|volumes)\//.test(item.pa
           class="w-36"
         />
       </UFormField>
-      <UFormField label="Backups to keep">
+      <UFormField
+        label="Backups to keep"
+        name="keep"
+      >
         <UInputNumber
           v-model="state.keep"
           :min="1"
@@ -81,7 +85,7 @@ const isRestorable = (item: BackupItem) => /^(databases|volumes)\//.test(item.pa
         :loading="status!.running"
         @click="start"
       />
-    </UForm>
+    </AppForm>
     <UAccordion
       v-if="items.length"
       :items="items"

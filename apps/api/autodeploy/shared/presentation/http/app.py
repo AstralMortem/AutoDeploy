@@ -2,6 +2,7 @@ import re
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, Request, Response
@@ -11,6 +12,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from autodeploy.shared.infrastructure.db.session import ping
 from autodeploy.shared.presentation.http.exceptions import register_exception_handlers
+from autodeploy.shared.presentation.http.openapi import add_common_errors
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 # Has its own key and ignores cookies, so other origins may write to it: errors from browsers.
@@ -22,15 +24,30 @@ def _operation_id(route: APIRoute) -> str:
     return "_".join([*map(str, route.tags[:1]), route.name])
 
 
+class _App(FastAPI):
+    _completed: dict[str, Any] | None = None
+
+    def openapi(self) -> dict[str, Any]:
+        schema = super().openapi()  # the same object until a route is added
+        if schema is not self._completed:
+            add_common_errors(schema)
+            self._completed = schema
+        return schema
+
+
 def create_app(
     *,
     api_routers: Sequence[APIRouter],
     root_routers: Sequence[APIRouter] = (),
     error_statuses: Sequence[Mapping[StrEnum, int]] = (),
+    description: str = "",
+    tags: list[dict[str, Any]] | None = None,
 ) -> FastAPI:
     """Build the application from module parts. Which modules exist is up to autodeploy/main.py."""
-    app = FastAPI(
+    app = _App(
         title="AutoDeploy",
+        description=description,
+        openapi_tags=tags,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,

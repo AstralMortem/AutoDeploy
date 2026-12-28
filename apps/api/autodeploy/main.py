@@ -1,8 +1,9 @@
 """Composition of the API process."""
 
+from pathlib import Path
+
 from fastapi import Depends, FastAPI, Response
-from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse
 from starlette.routing import Route
 
 import autodeploy.models  # noqa: F401  # foreign keys need every table
@@ -21,6 +22,7 @@ from autodeploy.networking.presentation.errors import ERROR_STATUS as NETWORKING
 from autodeploy.observability.presentation import endpoints as observability
 from autodeploy.observability.presentation import intake
 from autodeploy.observability.presentation.errors import ERROR_STATUS as OBSERVABILITY_ERRORS
+from autodeploy.openapi import DESCRIPTION, TAGS
 from autodeploy.operations.presentation import endpoints as operations
 from autodeploy.operations.presentation.audit import audit
 from autodeploy.operations.presentation.errors import ERROR_STATUS as OPERATIONS_ERRORS
@@ -35,11 +37,15 @@ from autodeploy.shared.infrastructure.logging import configure_logging
 from autodeploy.shared.presentation.http.app import create_app as create_base_app
 from autodeploy.shared.presentation.http.app import guard, spa
 
+SWAGGER = Path(__file__).parent / "shared/presentation/http/swagger.html"
+
 
 def create_app() -> FastAPI:
     config = get_config()
     configure_logging(config.log_level)
     app = create_base_app(
+        description=DESCRIPTION,
+        tags=TAGS,
         api_routers=[
             identity.router,
             runtime.router,
@@ -74,9 +80,10 @@ def create_app() -> FastAPI:
     async def openapi() -> dict[str, object]:
         return app.openapi()
 
-    @app.get("/api/docs", include_in_schema=False, dependencies=[Depends(current_user)])
-    async def docs() -> HTMLResponse:
-        return get_swagger_ui_html(openapi_url="/api/openapi.json", title="AutoDeploy API")
+    # Without a login, for people who have only an API token: the page asks for it to get the schema.
+    @app.get("/api/docs", include_in_schema=False)
+    async def docs() -> FileResponse:
+        return FileResponse(SWAGGER, headers={"Cache-Control": "no-cache"})
 
     check_routes(app.routes)
     mcp = create_mcp_app(app)

@@ -7,6 +7,9 @@ const state = reactive({ url: '', phrase: '' })
 const { pending, run } = useAction()
 const scheme = computed(() => resourceKinds[props.resource.kind].schemes[0])
 
+const example = computed(() => `${scheme.value}://user:password@server/name`)
+const schema = computed(() => copySchema(props.resource.kind, example.value))
+
 async function submit() {
   const copy = () => api(`/resources/${props.resource.id}/copy`, { method: 'POST', body: { url: state.url } })
   if (await run(copy, 'Copying. An event tells when it is done')) open.value = false
@@ -30,7 +33,8 @@ watch(open, () => Object.assign(state, { url: '', phrase: '' }))
       />
     </UTooltip>
     <template #body>
-      <UForm
+      <AppForm
+        :schema="schema"
         :state="state"
         class="space-y-4"
         @submit="submit"
@@ -42,7 +46,7 @@ watch(open, () => Object.assign(state, { url: '', phrase: '' }))
         >
           <UInput
             v-model="state.url"
-            :placeholder="`${scheme}://user:password@server/name`"
+            :placeholder="example"
             autocomplete="off"
             required
             class="w-full"
@@ -67,7 +71,7 @@ watch(open, () => Object.assign(state, { url: '', phrase: '' }))
           :loading="pending"
           :disabled="state.phrase !== resource.name"
         />
-      </UForm>
+      </AppForm>
     </template>
   </UModal>
 </template>

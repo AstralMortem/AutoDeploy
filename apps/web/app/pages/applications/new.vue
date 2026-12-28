@@ -20,8 +20,9 @@ function submit() {
 <template>
   <AppPage title="New application">
     <UCard class="max-w-3xl">
-      <UForm
-        :state="config"
+      <AppForm
+        :schema="newAppSchema(config)"
+        :state="{ ...config, name }"
         class="space-y-4"
         @submit="submit"
       >
@@ -34,7 +35,6 @@ function submit() {
             v-model="name"
             required
             autofocus
-            pattern="[a-z]([a-z0-9\-]{0,38}[a-z0-9])?"
             class="w-full"
           />
         </UFormField>
@@ -44,7 +44,7 @@ function submit() {
           label="Create application"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </UCard>
   </AppPage>
 </template>

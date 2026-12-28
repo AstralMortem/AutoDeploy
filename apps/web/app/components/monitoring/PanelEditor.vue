@@ -52,8 +52,9 @@ function submit() {
     @update:open="emit('close')"
   >
     <template #body>
-      <UForm
+      <AppForm
         id="panel"
+        :schema="panelSchema(state.kind)"
         :state="state"
         class="space-y-4"
         @submit="submit"
@@ -64,11 +65,13 @@ function submit() {
           :values="values"
         />
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Title">
+          <UFormField
+            label="Title"
+            name="title"
+          >
             <UInput
               v-model="state.title"
               required
-              maxlength="100"
               class="w-full"
             />
           </UFormField>
@@ -94,21 +97,23 @@ function submit() {
             />
           </UFormField>
         </div>
-        <UFormField label="Description">
+        <UFormField
+          label="Description"
+          name="description"
+        >
           <UInput
             v-model="state.description"
-            maxlength="500"
             class="w-full"
           />
         </UFormField>
         <UFormField
           v-if="state.kind === 'text'"
           label="Text"
+          name="text"
         >
           <UTextarea
             v-model="state.text"
             :rows="6"
-            maxlength="10000"
             class="w-full"
           />
         </UFormField>
@@ -148,6 +153,7 @@ function submit() {
             </legend>
             <UFormField
               label="Query"
+              :name="`queries.${index}.expression`"
               :help="hint"
             >
               <UTextarea
@@ -155,7 +161,6 @@ function submit() {
                 required
                 autoresize
                 :rows="2"
-                maxlength="4000"
                 spellcheck="false"
                 class="w-full"
                 :ui="{ base: 'font-mono' }"
@@ -167,11 +172,11 @@ function submit() {
             >
               <UFormField
                 label="Name"
+                :name="`queries.${index}.label`"
                 :help="labelHint"
               >
                 <UInput
                   v-model="query.label"
-                  maxlength="200"
                   class="w-full"
                 />
               </UFormField>
@@ -228,7 +233,7 @@ function submit() {
             @click="state.queries.push(newQuery())"
           />
         </template>
-      </UForm>
+      </AppForm>
     </template>
     <template #footer>
       <UButton

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID
 from autodeploy.projects.presentation.schemas import EnvironmentRef
@@ -15,13 +15,15 @@ from autodeploy.shared.presentation.http.schemas import Name, Response, Variable
 class ServiceStatus(Response):
     installed: bool = False
     healthy: bool = False
-    error: str | None = None
+    error: str | None = Field(default=None, description="Why it is not healthy")
 
 
 class ServicesStatus(Response):
     """Written by the worker, read by the API."""
 
-    services: dict[str, ServiceStatus]
+    services: dict[str, ServiceStatus] = Field(
+        description="By kind: postgres, redis, rabbitmq, mysql, mongodb"
+    )
 
 
 class ResourceIn(BaseModel):
@@ -40,26 +42,36 @@ class ResourceApp(Response):
 
 
 class ResourceUser(Response):
-    variable: str
+    variable: str = Field(description="Where the application finds the address", examples=["DATABASE_URL"])
     application: ResourceApp
 
 
 class ResourceOut(Response):
     id: UUID
     name: str
-    kind: str
-    status: str
-    error: str | None
-    usage: dict[str, Any]
+    kind: str = Field(description="postgres, redis, rabbitmq, mysql or mongodb", examples=["postgres"])
+    status: str = Field(description="provisioning, ready, failed or deleting", examples=["ready"])
+    error: str | None = Field(description="Why it failed")
+    usage: dict[str, Any] = Field(
+        description="Size and connections, measured every minute. Fields depend on the kind"
+    )
     created_at: datetime
     environment: EnvironmentRef
-    links: list[ResourceUser]
+    links: list[ResourceUser] = Field(description="Applications that use it")
 
 
 class LinkIn(BaseModel):
     resource_id: UUID
-    variable: VariableName | None = None
-    scheme: str | None = None
+    variable: VariableName | None = Field(
+        default=None,
+        description="Null: DATABASE_URL, MONGODB_URL, REDIS_URL or CELERY_BROKER_URL, by kind",
+        examples=["DATABASE_URL"],
+    )
+    scheme: str | None = Field(
+        default=None,
+        description="Start of the address, for libraries that want their driver in it. Null: the plain one",
+        examples=["postgresql+asyncpg"],
+    )
 
     def to_dto(self, application_id: UUID) -> CreateLinkCommand:
         return CreateLinkCommand(
@@ -76,4 +88,6 @@ class LinkOut(Response):
     resource_name: str
     kind: str
     status: str
-    variables: list[str]
+    variables: list[str] = Field(
+        description="Names of all variables that it sets", examples=[["DATABASE_URL"]]
+    )

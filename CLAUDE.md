@@ -1,7 +1,8 @@
 # AutoDeploy
 
-Read `docs/PLAN.md` first: it holds the scope, the decisions that changed the original plan, and the
-progress log. Re-read it whenever context is missing, and update its progress table when a phase lands.
+Read `docs/scope.md` first: it holds the scope, what is out of it, and what was never tried on a real server. How it is built is in
+`docs/architecture.md`, and why in `docs/adr.md`. Re-read them whenever context is missing, and update them, and the guide of the
+feature, when a phase lands.
 
 - One branch per phase (`phase/N-name`), merged into `main` with `--no-ff`.
 - Only the worker touches the Docker socket. The API enqueues jobs; it never calls Docker.

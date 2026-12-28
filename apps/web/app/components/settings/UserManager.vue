@@ -46,12 +46,16 @@ async function remove(user: User) {
         label="Add user"
       />
       <template #body>
-        <UForm
+        <AppForm
+          :schema="userSchema"
           :state="state"
           class="space-y-4"
           @submit="create"
         >
-          <UFormField label="Email">
+          <UFormField
+            label="Email"
+            name="email"
+          >
             <UInput
               v-model="state.email"
               type="email"
@@ -61,6 +65,7 @@ async function remove(user: User) {
           </UFormField>
           <UFormField
             label="Password"
+            name="password"
             help="At least 10 characters"
           >
             <UInput
@@ -68,7 +73,6 @@ async function remove(user: User) {
               type="password"
               autocomplete="new-password"
               required
-              minlength="10"
               class="w-full"
             />
           </UFormField>
@@ -84,7 +88,7 @@ async function remove(user: User) {
             label="Add user"
             :loading="pending"
           />
-        </UForm>
+        </AppForm>
       </template>
     </UModal>
 

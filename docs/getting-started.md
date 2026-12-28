@@ -1,5 +1,7 @@
 # Getting started
 
+Two parts: install AutoDeploy on a server, then deploy a first application.
+
 ## Install on a server
 
 **You need**
@@ -43,6 +45,7 @@ To install less (no databases) or more (metrics and traces), see [the install op
 The example is a FastAPI application with a database and a Celery worker. Its repository needs a `Dockerfile`.
 
 1. **Connect GitHub.** Open **GitHub**, create the GitHub App, and install it on the repositories you want to deploy.
+   See [GitHub](github.md).
 2. **Create a project.** On **Overview**, press **New project** and choose **Empty**. It starts with an environment
    named `production`.
 3. **Add a database.** In the project, press **Add service** and choose PostgreSQL. Do the same for Redis.
@@ -60,6 +63,11 @@ From now on, every push to that branch deploys. If a new version fails its healt
 **To skip steps 2 to 8**, describe all of this in an [`autodeploy.yaml`](autodeploy-yaml.md) in the repository. Then
 press **New project**, pick the repository, enter the secrets and press **Create and deploy**.
 
-Celery needs one extra setting with the shared Redis: see [Celery with the shared Redis](operations.md#celery-with-the-shared-redis).
+Celery needs one extra setting with the shared Redis: see [Celery](databases.md#celery-with-the-shared-redis).
 
-Next: [common tasks](tasks.md).
+## Next
+
+- [Concepts](concepts.md): how projects, environments, applications and services fit together
+- [Backups](backups.md): copy them off the server
+- [Alerts](alerts.md): get told when something breaks
+- [Users and access](users.md): let colleagues in

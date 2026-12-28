@@ -24,7 +24,8 @@ const examples = [
     @update:open="emit('close')"
   >
     <template #body>
-      <UForm
+      <AppForm
+        :schema="jobSchema"
         :state="state"
         class="space-y-4"
         @submit="emit('save', { ...state, schedule: state.schedule.trim() || null })"
@@ -92,7 +93,7 @@ const examples = [
           label="Save"
           :loading="pending"
         />
-      </UForm>
+      </AppForm>
     </template>
   </UModal>
 </template>

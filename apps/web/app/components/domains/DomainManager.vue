@@ -34,22 +34,29 @@ const address = (domain: Domain) => `${domain.https && domain.verified ? 'https'
     v-else
     class="max-w-3xl space-y-4"
   >
-    <UForm
+    <AppForm
       v-if="!readonly"
+      :schema="domainSchema"
       :state="state"
-      class="flex flex-wrap items-center gap-2"
+      class="flex flex-wrap items-start gap-2"
       @submit="add(state.hostname)"
     >
-      <UInput
-        v-model="state.hostname"
-        placeholder="shop.example.com"
-        aria-label="Hostname"
-        required
+      <UFormField
+        name="hostname"
         class="w-full sm:w-auto sm:flex-1"
-      />
+      >
+        <UInput
+          v-model="state.hostname"
+          placeholder="shop.example.com"
+          aria-label="Hostname"
+          required
+          class="w-full"
+        />
+      </UFormField>
       <USwitch
         v-model="state.https"
         label="HTTPS"
+        class="h-8 items-center"
       />
       <UButton
         type="submit"
@@ -64,7 +71,7 @@ const address = (domain: Domain) => `${domain.https && domain.verified ? 'https'
         label="Generate"
         @click="add(null)"
       />
-    </UForm>
+    </AppForm>
 
     <UCard
       v-for="domain in domains"

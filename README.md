@@ -12,13 +12,13 @@ AutoDeploy builds it, runs it in Docker, gives it a domain with HTTPS and deploy
 - Commands on a schedule, with their output and an alert when one fails
 - Domains with automatic HTTPS, and optional Cloudflare DNS
 - A temporary copy of your environment for every pull request
-- An API with tokens for scripts and CI, and an [MCP server](docs/integrations.md) for AI assistants
+- An [API](docs/api.md) with tokens for scripts and CI, and an [MCP server](docs/mcp.md) for AI assistants
 - Daily backups, also to S3 storage, alerts to Slack or Discord, and an audit log
 - Members who see only their own projects
 - Optional metrics, traces and log history
 
 > **Status:** new. Not yet tried for real: the installer on a clean server, a real GitHub App, Let's Encrypt
-> and Cloudflare. Start on a server you can afford to lose. Details are in the [progress table](docs/PLAN.md#progress).
+> and Cloudflare. Start on a server you can afford to lose. Details are in [What was never tried](docs/scope.md#what-was-never-tried).
 
 ## Install
 
@@ -38,13 +38,16 @@ server you can [try it on your computer](docs/local.md).
 | Read | To learn |
 |---|---|
 | [Getting started](docs/getting-started.md) | installing, and deploying a first application |
+| [Concepts](docs/concepts.md) | projects, environments, applications, services, deployments |
 | [Common tasks](docs/tasks.md) | where to find what in the panel |
+| Guides | [projects](docs/projects.md), [applications](docs/applications.md), [deployments](docs/deployments.md), [variables](docs/variables.md), [databases](docs/databases.md), [domains](docs/domains.md), [GitHub](docs/github.md), [jobs](docs/jobs.md), [catalog](docs/catalog.md), [users](docs/users.md) |
 | [autodeploy.yaml](docs/autodeploy-yaml.md) | describing a project in its repository |
 | [Migration](docs/migration.md) | import from Docker Compose, Grafana and Prometheus, and export |
-| [API and MCP](docs/integrations.md) | tokens, deploying from CI, connecting AI assistants |
-| [Operations](docs/operations.md) | install options, backups, upgrades, troubleshooting |
+| [API](docs/api.md) and [MCP server](docs/mcp.md) | tokens, deploying from CI, connecting AI assistants |
+| [Configuration](docs/configuration.md) and [scripts](docs/scripts.md) | every setting of the installation |
+| [Run a server](docs/operations.md) | install options, [backups](docs/backups.md), [upgrades](docs/upgrades.md), [troubleshooting](docs/troubleshooting.md) |
 | [Security](docs/security.md) | what is protected, and the known limits |
-| [Observability](docs/observability.md) | dashboards, errors, metrics, traces and log history |
+| [Observability](docs/observability.md) | metrics, traces and log history, [dashboards](docs/dashboards.md), [alerts](docs/alerts.md), [errors](docs/errors.md) |
 | [Architecture](docs/architecture.md) and [decisions](docs/adr.md) | how it is built, and why |
-| [Plan](docs/PLAN.md) | scope, progress, and what comes later |
+| [Scope and status](docs/scope.md) | what it is for, what will not come, what was never tried |
 | [Development](docs/development.md) | checks, folders, and publishing this documentation |
