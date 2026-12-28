@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ErrorIssueDetails, IssueStatus, ObservabilityStatus } from '~/utils/types'
+import type { Application, ErrorIssueDetails, IssueStatus, ObservabilityStatus } from '~/utils/types'
 
 const id = useRoute().params.id as string
 const { data, refresh, error } = await useApi<ErrorIssueDetails>(`/errors/${id}`)
@@ -7,6 +7,8 @@ if (error.value) throw createError({ statusCode: 404, message: 'This error is go
 await useApi<ObservabilityStatus>('/observability', { key: 'observability' })
 
 const issue = computed(() => data.value!.issue)
+const { data: app } = await useApi<Application>(`/applications/${issue.value.application_id}`)
+const canEdit = await useCanEdit(app.value!.environment.project.id)
 const { pending, run } = useAction()
 const setStatus = (status: IssueStatus) => run(async () => {
   await setIssueStatus(id, status)
@@ -27,18 +29,14 @@ const facts = computed(() => content.value && {
 </script>
 
 <template>
-  <AppPage title="Error">
-    <template #leading>
-      <UButton
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        icon="i-lucide-arrow-left"
-        label="Errors"
-        to="/errors"
-      />
-    </template>
-    <template #actions>
+  <AppPage
+    title="Error"
+    :back="{ label: 'Errors', to: '/errors' }"
+  >
+    <template
+      v-if="canEdit"
+      #actions
+    >
       <UButton
         v-if="issue.status !== 'open'"
         color="neutral"
@@ -71,17 +69,19 @@ const facts = computed(() => content.value && {
         <UBadge
           :color="levelColor(issue.level)"
           variant="subtle"
+          class="capitalize"
           :label="issue.level"
         />
         <UBadge
           v-if="issue.status !== 'open'"
           color="neutral"
           variant="subtle"
+          class="capitalize"
           :label="issue.status"
         />
-        <h1 class="min-w-0 break-words text-lg font-semibold text-highlighted">
+        <h2 class="min-w-0 break-words text-lg font-semibold text-highlighted">
           {{ issue.title }}
-        </h1>
+        </h2>
       </div>
       <p class="text-sm text-muted">
         <ULink
@@ -100,7 +100,6 @@ const facts = computed(() => content.value && {
       />
     </div>
 
-    <!-- One element: the page would squeeze separate cards to fit the window. -->
     <div
       v-if="event && content && facts"
       class="space-y-4"

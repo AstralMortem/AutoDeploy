@@ -57,7 +57,7 @@ function download() {
     >
       <p
         v-if="!visible.length"
-        class="text-dimmed"
+        class="text-muted"
       >
         {{ filter ? 'No matching lines' : empty ?? 'No output yet' }}
       </p>
@@ -68,7 +68,7 @@ function download() {
       >
         <span
           v-if="line.prefix"
-          class="w-24 shrink-0 text-dimmed"
+          class="w-24 shrink-0 text-muted"
         >{{ line.prefix }}</span>
         <span>{{ line.text }}</span>
       </div>

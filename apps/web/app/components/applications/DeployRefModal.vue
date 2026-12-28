@@ -24,9 +24,10 @@ watch(open, async (isOpen) => {
       aria-label="Deploy a specific version"
     />
     <template #body>
-      <form
+      <UForm
+        :state="{ target }"
         class="flex gap-2"
-        @submit.prevent="deploy(target)"
+        @submit="deploy(target)"
       >
         <UInput
           v-model="target"
@@ -40,7 +41,7 @@ watch(open, async (isOpen) => {
           type="submit"
           label="Deploy"
         />
-      </form>
+      </UForm>
       <ul
         v-if="commits.length"
         class="mt-4 divide-y divide-default"

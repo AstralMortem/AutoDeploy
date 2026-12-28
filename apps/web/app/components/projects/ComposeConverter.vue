@@ -42,7 +42,7 @@ const convert = () => run(async () => {
     <template v-if="result">
       <ConversionResult v-bind="result" />
       <p class="text-sm text-muted">
-        Put this file into the root of the repository, then choose <strong>From GitHub</strong> above. It asks for the secrets.
+        Put this file into the root of the repository, then choose <strong>GitHub</strong> above. It asks for the secrets.
       </p>
     </template>
   </div>

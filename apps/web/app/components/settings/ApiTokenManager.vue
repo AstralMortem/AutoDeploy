@@ -55,7 +55,7 @@ watch(open, (isOpen) => {
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 class="font-medium">
+          <h2 class="font-semibold text-highlighted">
             API tokens
           </h2>
           <p class="text-sm text-muted">
@@ -146,11 +146,13 @@ watch(open, (isOpen) => {
         {{ row.original.expires_at ? formatAgo(row.original.expires_at) : 'Never' }}
       </template>
       <template #actions-cell="{ row }">
-        <ConfirmButton
-          title="Delete token"
-          :description="`Whatever uses ${row.original.name} loses access at once.`"
-          :action="() => remove(row.original)"
-        />
+        <div class="flex justify-end">
+          <ConfirmButton
+            title="Delete token"
+            :description="`Whatever uses ${row.original.name} loses access at once.`"
+            :action="() => remove(row.original)"
+          />
+        </div>
       </template>
     </UTable>
 

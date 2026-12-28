@@ -232,15 +232,15 @@ function submit() {
     </template>
     <template #footer>
       <UButton
-        type="submit"
-        form="panel"
-        label="Apply"
-      />
-      <UButton
         color="neutral"
         variant="ghost"
         label="Cancel"
         @click="emit('close')"
+      />
+      <UButton
+        type="submit"
+        form="panel"
+        label="Apply"
       />
     </template>
   </USlideover>

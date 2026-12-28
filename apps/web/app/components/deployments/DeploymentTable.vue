@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Deployment } from '~/utils/types'
 
-const props = defineProps<{ appId?: string, limit?: number }>()
+const props = defineProps<{ appId?: string, limit?: number, readonly?: boolean }>()
 const query = { application_id: props.appId, limit: props.limit ?? 30 }
 const { data: deployments, refresh } = await useApi<Deployment[]>('/deployments', { query })
 usePolling(refresh, 4_000)
@@ -81,7 +81,7 @@ const duration = (row: Deployment) => row.started_at && row.finished_at
       </template>
       <template #actions-cell="{ row }">
         <UButton
-          v-if="appId && ['superseded', 'rolled_back'].includes(row.original.status) && row.original.image"
+          v-if="appId && !readonly && ['superseded', 'rolled_back'].includes(row.original.status) && row.original.image"
           size="sm"
           color="neutral"
           variant="soft"

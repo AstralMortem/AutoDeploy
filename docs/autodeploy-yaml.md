@@ -1,6 +1,6 @@
 # autodeploy.yaml
 
-Put a file named `autodeploy.yaml` in the root of a GitHub repository. **New project > From GitHub** then reads it,
+Put a file named `autodeploy.yaml` in the root of a GitHub repository. **New project > GitHub** then reads it,
 shows what it describes, asks for the secrets, and creates and deploys everything in one step.
 
 ```yaml

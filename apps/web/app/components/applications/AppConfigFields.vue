@@ -144,13 +144,14 @@ const strategies = computed(() => [
           placeholder="data"
           aria-label="Volume name"
           required
+          class="w-28 sm:w-48"
         />
         <UInput
           v-model="volume.path"
           placeholder="/var/lib/app"
           aria-label="Path in the container"
           required
-          class="flex-1"
+          class="min-w-0 flex-1"
         />
         <UButton
           color="neutral"

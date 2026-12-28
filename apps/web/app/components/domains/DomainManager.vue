@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Application, Domain, PlatformSettings } from '~/utils/types'
 
-const props = defineProps<{ app: Application }>()
+const props = defineProps<{ app: Application, readonly?: boolean }>()
 const url = `/applications/${props.app.id}/domains`
 const { data: domains, refresh } = await useApi<Domain[]>(url)
 const { data: settings } = await useApi<PlatformSettings>('/settings')
@@ -35,6 +35,7 @@ const address = (domain: Domain) => `${domain.https && domain.verified ? 'https'
     class="max-w-3xl space-y-4"
   >
     <UForm
+      v-if="!readonly"
       :state="state"
       class="flex flex-wrap items-center gap-2"
       @submit="add(state.hostname)"
@@ -44,7 +45,7 @@ const address = (domain: Domain) => `${domain.https && domain.verified ? 'https'
         placeholder="shop.example.com"
         aria-label="Hostname"
         required
-        class="min-w-64 flex-1"
+        class="w-full sm:w-auto sm:flex-1"
       />
       <USwitch
         v-model="state.https"
@@ -69,11 +70,11 @@ const address = (domain: Domain) => `${domain.https && domain.verified ? 'https'
       v-for="domain in domains"
       :key="domain.id"
     >
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <ULink
           :to="address(domain)"
           target="_blank"
-          class="font-medium text-highlighted"
+          class="min-w-0 break-all font-medium text-highlighted"
         >
           {{ domain.hostname }}
         </ULink>
@@ -82,13 +83,17 @@ const address = (domain: Domain) => `${domain.https && domain.verified ? 'https'
           variant="subtle"
           :label="domain.verified ? (domain.https ? 'HTTPS' : 'HTTP') : 'Waiting for DNS'"
         />
-        <ConfirmButton
+        <div
+          v-if="!readonly"
           class="ms-auto"
-          title="Remove domain"
-          :description="`${domain.hostname} stops leading to this application.`"
-          confirm-label="Remove"
-          :action="() => remove(domain)"
-        />
+        >
+          <ConfirmButton
+            title="Remove domain"
+            :description="`${domain.hostname} stops leading to this application.`"
+            confirm-label="Remove"
+            :action="() => remove(domain)"
+          />
+        </div>
       </div>
       <div
         v-if="!domain.verified"
@@ -100,7 +105,7 @@ const address = (domain: Domain) => `${domain.https && domain.verified ? 'https'
         <p>
           Create this DNS record. It is checked every minute; the certificate follows automatically.
         </p>
-        <p class="font-mono text-xs text-default">
+        <p class="font-mono text-xs text-default break-words">
           {{ domain.hostname }}. A {{ settings?.server_ip ?? '<this server\'s public IP>' }}
         </p>
       </div>

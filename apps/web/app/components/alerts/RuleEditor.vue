@@ -109,11 +109,10 @@ const submit = () => run(async () => {
             label="For how many minutes"
             help="0: at once"
           >
-            <UInput
-              v-model.number="state.content.minutes"
-              type="number"
-              min="0"
-              max="1440"
+            <UInputNumber
+              v-model="state.content.minutes"
+              :min="0"
+              :max="1440"
               required
               class="w-full"
             />
@@ -146,16 +145,16 @@ const submit = () => run(async () => {
     </template>
     <template #footer>
       <UButton
-        type="submit"
-        form="rule"
-        label="Save"
-        :loading="pending"
-      />
-      <UButton
         color="neutral"
         variant="ghost"
         label="Cancel"
         @click="emit('close')"
+      />
+      <UButton
+        type="submit"
+        form="rule"
+        label="Save"
+        :loading="pending"
       />
     </template>
   </USlideover>

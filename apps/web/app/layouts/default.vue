@@ -4,9 +4,10 @@ import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 const user = useUser()
 const isAdmin = useIsAdmin()
 
+const route = useRoute()
 const links = computed<NavigationMenuItem[]>(() => [
   { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: '/', exact: true },
-  { label: 'Projects', icon: 'i-lucide-folder', to: '/projects' },
+  { label: 'Projects', icon: 'i-lucide-folder', to: '/projects', active: /^\/(projects|applications)/.test(route.path) },
   { label: 'Catalog', icon: 'i-lucide-store', to: '/catalog' },
   { label: 'Deployments', icon: 'i-lucide-rocket', to: '/deployments' },
   { label: 'Infrastructure', icon: 'i-lucide-server', to: '/infrastructure' },

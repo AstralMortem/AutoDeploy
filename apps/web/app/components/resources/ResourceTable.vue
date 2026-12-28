@@ -44,12 +44,13 @@ async function remove(resource: Resource) {
       {{ row.original.environment.project.name }} / {{ row.original.environment.name }}
     </template>
     <template #status-cell="{ row }">
-      <UTooltip
-        :text="row.original.error ?? undefined"
-        :disabled="!row.original.error"
+      <StatusBadge :status="row.original.status" />
+      <p
+        v-if="row.original.error"
+        class="mt-1 max-w-xs whitespace-normal text-xs text-error"
       >
-        <StatusBadge :status="row.original.status" />
-      </UTooltip>
+        {{ row.original.error }}
+      </p>
     </template>
     <template #users-cell="{ row }">
       <ULink

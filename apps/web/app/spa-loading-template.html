@@ -1,0 +1,8 @@
+<!-- Shown until the scripts are loaded. -->
+<style>
+  .loading { position: fixed; inset: 0; display: grid; place-items: center; background: #fff; }
+  .dark .loading { background: #18181b; }
+  .loading::after { content: ""; width: 2rem; height: 2rem; border: 3px solid #6366f140; border-top-color: #6366f1; border-radius: 50%; animation: loading 1s linear infinite; }
+  @keyframes loading { to { transform: rotate(360deg); } }
+</style>
+<div class="loading" role="status" aria-label="Loading"></div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Application } from '~/utils/types'
 
-const props = defineProps<{ app: Application }>()
+const props = defineProps<{ app: Application, readonly?: boolean }>()
 const emit = defineEmits<{ saved: [] }>()
 
 const config = ref(structuredClone(toAppConfig(toRaw(props.app))))
@@ -26,14 +26,21 @@ async function remove() {
       class="space-y-4"
       @submit="save"
     >
-      <AppConfigFields v-model="config" />
+      <!-- Disables every control inside, also the buttons. -->
+      <fieldset
+        :disabled="readonly"
+        class="min-w-0"
+      >
+        <AppConfigFields v-model="config" />
+      </fieldset>
       <UButton
+        v-if="!readonly"
         type="submit"
         label="Save"
         :loading="pending"
       />
     </UForm>
-    <UCard>
+    <UCard v-if="!readonly">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p class="font-medium text-highlighted">

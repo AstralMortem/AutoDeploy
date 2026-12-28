@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const props = defineProps<{ appId: string }>()
 
-const { data, refresh, error } = await useApi<string[]>(`/applications/${props.appId}/logs?tail=500`)
+const { data, refresh, error, status } = useApi<string[]>(`/applications/${props.appId}/logs?tail=500`)
 usePolling(refresh, 5_000)
 
 // Docker prefixes each line with an RFC 3339 timestamp.
@@ -21,6 +21,6 @@ const lines = computed(() => (data.value ?? []).map((line) => {
   <LogView
     v-else
     :lines="lines"
-    empty="The container has not written anything"
+    :empty="data || status === 'success' ? 'The container has not written anything' : 'Loading'"
   />
 </template>

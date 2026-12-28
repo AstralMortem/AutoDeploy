@@ -46,6 +46,7 @@ no destructive cleanup without a dependency check.
 | 26 Predefined applications from official images | `phase/26-catalog` | done (each of the 17 was installed once and deployed again) |
 | 27 Permissions for each project | `phase/27-permissions` | done (dashboards belong to a project by their name) |
 | 28 Documentation site | `phase/28-docs-site` | done (never published yet) |
+| 29 Frontend review against the Nuxt UI skill | `phase/29-frontend-review` | done (all pages, light and dark, desktop and phone) |
 
 ## What changed from the original plan, and why
 

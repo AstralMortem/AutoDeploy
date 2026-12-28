@@ -20,7 +20,7 @@ EOF
 docker compose --env-file .local/platform.env up -d --build --wait
 ```
 
-Open <http://localhost:8080/setup?token=local>. A quick first deployment: a new application from the **Prebuilt image**
+Open <http://localhost:8080/setup?token=local>. A quick first deployment: a new application from the **Image** source
 `nginx:alpine` with port `80`. To see it in the browser, add the domain `web.localhost` with HTTPS off and open
 <http://web.localhost:8080>.
 

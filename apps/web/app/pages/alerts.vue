@@ -5,14 +5,16 @@ const tabs = computed(() => [
   { label: 'Rules', icon: 'i-lucide-list-checks', slot: 'rules' as const },
   ...(isAdmin.value ? [{ label: 'Configuration', icon: 'i-lucide-sliders-horizontal', slot: 'configuration' as const }] : [])
 ])
+const tab = useTab(tabs)
 </script>
 
 <template>
   <AppPage title="Alerts">
     <UTabs
+      v-model="tab"
       :items="tabs"
+      value-key="slot"
       variant="link"
-      :ui="{ content: 'pt-4' }"
     >
       <template #open>
         <div class="space-y-4">

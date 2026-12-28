@@ -5,7 +5,7 @@ could not be translated. Read that list: it is the work that is left.
 
 | From | Take | Where |
 |---|---|---|
-| Coolify, Dokploy, Portainer, a plain server | `docker-compose.yml` | **New project > From Compose** |
+| Coolify, Dokploy, Portainer, a plain server | `docker-compose.yml` | **New project > Compose** |
 | Grafana | dashboards as JSON, alert rules as YAML or JSON | **Monitoring > Import**, or **Alerts > Rules > Import** |
 | Prometheus, Loki | alert rule files | the same |
 
@@ -13,7 +13,7 @@ could not be translated. Read that list: it is the work that is left.
 
 1. Convert the `docker-compose.yml`. Correct what the notes say.
 2. Put the result into the root of the repository as [`autodeploy.yaml`](autodeploy-yaml.md).
-3. Create the project with **From GitHub**. It asks for the secrets.
+3. Create the project with **New project > GitHub**. It asks for the secrets.
 4. Copy the data, see below. Then point the DNS records to the new server.
 
 What happens to the parts of the file:

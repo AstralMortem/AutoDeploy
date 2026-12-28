@@ -72,7 +72,7 @@ const lines = (frame: typeof frames.value[number]) => {
               class="flex whitespace-pre px-3"
               :class="line.isCurrent && 'bg-error/10 text-highlighted'"
             >
-              <span class="w-12 shrink-0 text-dimmed">{{ line.number }}</span>{{ line.text }}
+              <span class="w-12 shrink-0 text-muted">{{ line.number }}</span>{{ line.text }}
             </div>
           </div>
           <DetailList :values="item.vars" />

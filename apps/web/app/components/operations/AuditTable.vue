@@ -6,8 +6,8 @@ const columns = [
   { accessorKey: 'created_at', header: 'When' },
   { accessorKey: 'email', header: 'Who' },
   { accessorKey: 'ip', header: 'From' },
-  { id: 'request', header: 'Request' },
-  { accessorKey: 'status', header: 'Result' }
+  { accessorKey: 'status', header: 'Result' },
+  { id: 'request', header: 'Request' }
 ]
 </script>
 

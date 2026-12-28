@@ -9,7 +9,7 @@ const problems = ref<string[]>([])
 const { pending, run } = useAction()
 
 const found = computed(() => [
-  ...(result.value?.dashboards ?? []).map(body => ({ body, url: '/dashboards', icon: 'i-lucide-chart-line', detail: `${body.content.panels.length} panels` })),
+  ...(result.value?.dashboards ?? []).map(body => ({ body, url: '/dashboards', icon: 'i-lucide-chart-line', detail: formatCount(body.content.panels.length, 'panel') })),
   ...(result.value?.rules ?? []).map(body => ({ body, url: '/alerts/rules', icon: 'i-lucide-bell', detail: describeRule(body) }))
 ])
 

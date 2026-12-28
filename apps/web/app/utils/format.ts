@@ -4,6 +4,8 @@ export function formatBytes(value: number): string {
   return `${(value / 1024 ** step).toFixed(step > 1 ? 1 : 0)} ${units[step]}`
 }
 
+export const formatCount = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
+
 export function formatDuration(seconds: number): string {
   if (seconds < 60) return `${Math.round(seconds)}s`
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`
