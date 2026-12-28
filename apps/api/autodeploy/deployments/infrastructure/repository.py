@@ -2,13 +2,18 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import delete, insert, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from autodeploy.deployments.core.domain.entities import Deployment, LogLine
-from autodeploy.deployments.core.domain.enums import IN_PROGRESS, DeploymentStatus, Trigger
-from autodeploy.deployments.core.domain.ids import DeploymentID
-from autodeploy.deployments.core.domain.repository import IDeploymentLogRepository, IDeploymentRepository
-from autodeploy.deployments.infrastructure.orm import DeploymentLogORM, DeploymentORM
+from autodeploy.deployments.core.domain.entities import Deployment, JobRun, LogLine
+from autodeploy.deployments.core.domain.enums import IN_PROGRESS, DeploymentStatus, RunStatus, Trigger
+from autodeploy.deployments.core.domain.ids import DeploymentID, JobRunID
+from autodeploy.deployments.core.domain.repository import (
+    IDeploymentLogRepository,
+    IDeploymentRepository,
+    IJobRunRepository,
+)
+from autodeploy.deployments.infrastructure.orm import DeploymentLogORM, DeploymentORM, JobRunORM
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.projects.core.domain.repository import IApplicationRepository
 from autodeploy.projects.core.domain.value_objects import AppConfig
@@ -117,6 +122,84 @@ class SADeploymentRepository(
             update(DeploymentORM)
             .where(DeploymentORM.status.in_([status.value for status in IN_PROGRESS]))
             .values(status=DeploymentStatus.FAILED.value, error=error, finished_at=clock.now())
+        )
+
+
+_UNFINISHED = (RunStatus.QUEUED.value, RunStatus.RUNNING.value)
+
+
+class SAJobRunRepository(BaseSARepository[JobRun, JobRunORM, JobRunID], IJobRunRepository):
+    orm_model = JobRunORM
+
+    def map_to_entity(self, model: JobRunORM) -> JobRun:
+        return JobRun(
+            id=JobRunID(model.id),
+            application_id=ApplicationID(model.application_id),
+            name=model.name,
+            command=model.command,
+            timeout_minutes=model.timeout_minutes,
+            created_by=model.created_by,
+            created_at=model.created_at,
+            status=RunStatus(model.status),
+            job_id=model.job_id,
+            started_at=model.started_at,
+            finished_at=model.finished_at,
+            exit_code=model.exit_code,
+            error=model.error,
+            output=model.output,
+        )
+
+    def update_model(self, model: JobRunORM, entity: JobRun) -> None:
+        model.application_id = entity.application_id.value
+        model.name = entity.name
+        model.command = entity.command
+        model.timeout_minutes = entity.timeout_minutes
+        model.created_by = entity.created_by
+        model.created_at = entity.created_at
+        model.status = entity.status.value
+        model.job_id = entity.job_id
+        model.started_at = entity.started_at
+        model.finished_at = entity.finished_at
+        model.exit_code = entity.exit_code
+        model.error = entity.error
+        model.output = entity.output
+
+    async def list_newest(self, application_id: ApplicationID, name: str, limit: int) -> list[JobRun]:
+        return await self._all(
+            select(JobRunORM)
+            .where(JobRunORM.application_id == application_id.value, JobRunORM.name == name)
+            .order_by(JobRunORM.id.desc())
+            .limit(limit)
+        )
+
+    async def get_newest(self, application_id: ApplicationID) -> dict[str, JobRun]:
+        found = await self._all(
+            select(JobRunORM)
+            .where(JobRunORM.application_id == application_id.value)
+            .ext(distinct_on(JobRunORM.name))
+            .order_by(JobRunORM.name, JobRunORM.id.desc())
+        )
+        return {run.name: run for run in found}
+
+    async def is_running(self, application_id: ApplicationID, name: str) -> bool:
+        return await self._exists(
+            select(JobRunORM.id).where(
+                JobRunORM.application_id == application_id.value,
+                JobRunORM.name == name,
+                JobRunORM.status.in_(_UNFINISHED),
+            )
+        )
+
+    async def prune(self, application_id: ApplicationID, name: str, keep: int) -> None:
+        of_job = (JobRunORM.application_id == application_id.value, JobRunORM.name == name)
+        newest = select(JobRunORM.id).where(*of_job).order_by(JobRunORM.id.desc()).limit(keep)
+        await self._session.execute(delete(JobRunORM).where(*of_job, JobRunORM.id.not_in(newest)))
+
+    async def fail_unfinished(self, error: str) -> None:
+        await self._session.execute(
+            update(JobRunORM)
+            .where(JobRunORM.status.in_(_UNFINISHED))
+            .values(status=RunStatus.FAILED.value, error=error, finished_at=clock.now())
         )
 
 

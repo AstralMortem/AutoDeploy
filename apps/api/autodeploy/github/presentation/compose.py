@@ -444,6 +444,9 @@ def export_compose(content: ExportedEnvironmentDTO) -> str:
             "restart": "unless-stopped",
         }
         volumes |= dict.fromkeys(f"{item.name}-{volume['name']}" for volume in config["volumes"])
+        for job in config["jobs"]:
+            when = " ".join((job["schedule"] or "by hand").split())
+            comments.append(f"{item.name}: run {job['command']!r} yourself ({when})")
         if item.domains:
             comments.append(f"{item.name}: needs a proxy for {', '.join(item.domains)}")
     # YAML writes an empty volume as null, which is what Compose expects.

@@ -19,9 +19,9 @@ from autodeploy.runtime.infrastructure.docker import DockerEngine
 from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.infrastructure.jobs import Worker
 from tests.helpers import deploy, drain, log_text, make_app
-from tests.test_deployments import docker, names  # noqa: F401  # fixture
+from tests.test_deployments import names
 
-pytestmark = pytest.mark.docker
+pytestmark = [pytest.mark.docker, pytest.mark.usefixtures("docker")]
 
 
 class Repository:
@@ -65,7 +65,7 @@ SOURCE = {"source": "git", "git_url": "https://git.test/x.git", "branch": "main"
 
 async def test_build_secrets_rollback_and_retention(
     client: httpx.AsyncClient,
-    docker: DockerEngine,  # noqa: F811
+    docker: DockerEngine,
     repository: Repository,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -119,7 +119,7 @@ CMD ["sh", "-c", "trap 'exit 0' TERM; sleep 600 & wait"]
     assert await docker.image_tags(f"{APP_LABEL}={app['id']}") == []
 
 
-async def test_static_site(client: httpx.AsyncClient, docker: DockerEngine, repository: Repository) -> None:  # noqa: F811
+async def test_static_site(client: httpx.AsyncClient, docker: DockerEngine, repository: Repository) -> None:
     repository.commit("Site", {"src/page.html": "<h1>hello</h1>"})
     command = "mkdir -p out && cp src/page.html out/index.html"
     app = await make_app(

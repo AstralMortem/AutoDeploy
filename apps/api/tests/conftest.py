@@ -23,8 +23,11 @@ from sqlalchemy import text
 
 from autodeploy.main import create_app
 from autodeploy.models import BaseORM
+from autodeploy.runtime.core.domain.labels import APP_LABEL, JOB_LABEL
+from autodeploy.runtime.infrastructure.docker import DockerEngine, get_docker
 from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.infrastructure.db.session import get_engine
+from autodeploy.unit_of_work import SAUnitOfWork
 
 build_app = cache(create_app)  # generating the MCP tools takes 0.4 s
 ADMIN = {"email": "admin@example.com", "password": "correct horse battery"}
@@ -67,3 +70,24 @@ async def client(anonymous: httpx.AsyncClient) -> httpx.AsyncClient:
     response = await anonymous.post("/api/v1/setup", json={"token": "setup-token", **ADMIN})
     assert response.status_code == 201, response.text
     return anonymous
+
+
+@pytest.fixture
+async def docker() -> AsyncIterator[DockerEngine]:
+    """Remove only what this test created."""
+    engine = get_docker()
+    before = {c["Id"] for c in await engine.containers(APP_LABEL)}, await engine.networks()
+    yield engine
+    async with SAUnitOfWork() as uow:
+        apps = [str(application.id) for application in await uow.applications.list_all()]
+        networks = {environment.network for environment in await uow.environments.list_all()}
+    for app in apps:
+        for container in await engine.containers(f"{APP_LABEL}={app}"):
+            if container["Id"] not in before[0]:
+                await engine.remove(container["Id"])
+        for job in await engine.containers(f"{JOB_LABEL}={app}"):
+            await engine.remove(job["Id"])
+        for tag in await engine.image_tags(f"{APP_LABEL}={app}"):
+            await engine.remove_image(tag)
+    for network in networks - before[1]:
+        await engine.remove_network(network)

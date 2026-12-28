@@ -95,7 +95,35 @@ export interface AppConfig {
   strategy: 'rolling' | 'recreate'
 }
 
+export interface AppJob {
+  name: string
+  command: string
+  schedule: string | null
+  timeout_minutes: number
+}
+
+export interface JobRun {
+  id: string
+  name: string
+  command: string
+  created_by: string | null
+  status: string
+  in_progress: boolean
+  exit_code: number | null
+  error: string | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
+export interface JobStatus extends AppJob {
+  next_run: string | null
+  last_run: JobRun | null
+}
+
+// Not a part of AppConfig, so saving the other settings leaves the jobs alone.
 export interface Application extends AppSummary, AppConfig {
+  jobs: AppJob[]
   created_at: string
   environment: EnvironmentRef
 }

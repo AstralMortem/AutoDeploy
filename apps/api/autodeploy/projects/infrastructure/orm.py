@@ -67,6 +67,7 @@ class ApplicationORM(EntityORM):
     cpus: Mapped[float] = mapped_column(default=1.0)
     volumes: Mapped[list[Any]] = mapped_column(default=list)  # [{"name": ..., "path": ...}]
     strategy: Mapped[str] = mapped_column(String(16), default="rolling")
+    jobs: Mapped[list[Any]] = mapped_column(default=list)  # the fields of AppJob
 
     # What the user wants; the reconcile loop respects it.
     stopped: Mapped[bool] = mapped_column(default=False)

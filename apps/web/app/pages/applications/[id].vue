@@ -25,6 +25,7 @@ const tabs = [
   { label: 'Domains', icon: 'i-lucide-globe', slot: 'domains' as const },
   { label: 'Variables', icon: 'i-lucide-key-round', slot: 'variables' as const },
   { label: 'Services', icon: 'i-lucide-database', slot: 'services' as const },
+  { label: 'Jobs', icon: 'i-lucide-clock', slot: 'jobs' as const },
   { label: 'Logs', icon: 'i-lucide-scroll-text', slot: 'logs' as const },
   { label: 'Errors', icon: 'i-lucide-bug', slot: 'errors' as const },
   { label: 'Metrics', icon: 'i-lucide-chart-line', slot: 'metrics' as const },
@@ -90,6 +91,9 @@ const tabs = [
       </template>
       <template #services>
         <AppLinks :app="app!" />
+      </template>
+      <template #jobs>
+        <JobManager :app="app!" />
       </template>
       <template #logs>
         <AppLogs :app-id="id" />

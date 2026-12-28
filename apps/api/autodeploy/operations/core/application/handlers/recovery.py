@@ -20,6 +20,7 @@ class RecoverServerCommandHandler(CommandHandler[RecoverServerCommand, RecoveryR
             # Work that was open when the backup was made.
             await self._uow.jobs.drop_open()
             await self._uow.deployments.fail_unfinished("Interrupted by a restore")
+            await self._uow.job_runs.fail_unfinished("Interrupted by a restore")
             resources = await self._uow.resources.list_ready()
             await self._uow.commit()
         for resource in resources:  # accounts in Redis and RabbitMQ; their data is not part of a backup

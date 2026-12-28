@@ -38,6 +38,24 @@ class DeploymentORM(EntityORM):
     finished_at: Mapped[datetime | None]
 
 
+class JobRunORM(EntityORM):
+    __tablename__ = "job_runs"
+    __table_args__ = (Index(None, "application_id", "name", "id"),)
+
+    application_id: Mapped[UUID] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(40))
+    command: Mapped[str] = mapped_column(Text)
+    timeout_minutes: Mapped[int]
+    created_by: Mapped[str | None] = mapped_column(String(320))
+    status: Mapped[str] = mapped_column(String(16))
+    job_id: Mapped[UUID | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+    exit_code: Mapped[int | None]
+    error: Mapped[str | None] = mapped_column(Text)
+    output: Mapped[str] = mapped_column(Text, default="")
+
+
 class DeploymentLogORM(BaseORM):
     __tablename__ = "deployment_logs"
     __table_args__ = (Index(None, "deployment_id", "id"),)

@@ -127,6 +127,17 @@ class RunDeploymentCommandHandler(CommandHandler[RunDeploymentCommand, None]):
             await run.finish(DeploymentStatus.FAILED, message)
 
 
+def error_reporting(cipher: ICipher, deployment: Deployment, variables: dict[str, str]) -> dict[str, str]:
+    """Read by every Sentry SDK. An application with its own DSN gets none of it."""
+    if "SENTRY_DSN" in variables:
+        return {}
+    return {
+        "SENTRY_DSN": error_dsn(cipher, deployment.application.id),
+        "SENTRY_ENVIRONMENT": deployment.application.environment.name,
+        **({"SENTRY_RELEASE": deployment.commit_sha} if deployment.commit_sha else {}),
+    }
+
+
 class DeploymentRun:
     def __init__(
         self,
@@ -278,19 +289,9 @@ class DeploymentRun:
                 self.stopped.append(name)
                 await self._engine.stop(name)
         self.output.write(f"Starting {container}")
-        variables = {**self._error_reporting(), **self.variables}
+        variables = {**error_reporting(self._tools.cipher, self.deployment, self.variables), **self.variables}
         await self._engine.create_application(self.deployment, image, variables)
         await self._engine.start(container)
-
-    def _error_reporting(self) -> dict[str, str]:
-        """Read by every Sentry SDK. An application with its own DSN gets none of it."""
-        if "SENTRY_DSN" in self.variables:
-            return {}
-        return {
-            "SENTRY_DSN": error_dsn(self._tools.cipher, self.application.id),
-            "SENTRY_ENVIRONMENT": self.application.environment.name,
-            **({"SENTRY_RELEASE": self.deployment.commit_sha} if self.deployment.commit_sha else {}),
-        }
 
     async def _wait_until_healthy(self) -> None:
         config = self.config

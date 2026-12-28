@@ -3,7 +3,7 @@
 from typing import Any
 
 from autodeploy.deployments.core.domain.entities import Deployment
-from autodeploy.runtime.core.domain.labels import APP_LABEL, MANAGED
+from autodeploy.runtime.core.domain.labels import APP_LABEL, JOB_LABEL, MANAGED
 
 
 def _telemetry(deployment: Deployment) -> dict[str, str]:
@@ -78,4 +78,17 @@ def container_spec(
     }
     if config.start_command:
         spec["Entrypoint"] = ["sh", "-c", config.start_command]
+    return spec
+
+
+def job_spec(
+    deployment: Deployment, image: str, variables: dict[str, str], command: str, *, observability: bool
+) -> dict[str, Any]:
+    """Like the application itself, but it runs once and nobody can find it by the application's name."""
+    spec = container_spec(deployment, image, variables, observability=observability)
+    del spec["NetworkingConfig"]
+    del spec["Labels"][APP_LABEL]
+    spec["Labels"][JOB_LABEL] = str(deployment.application.id)
+    spec["HostConfig"]["RestartPolicy"] = {"Name": "no"}
+    spec["Entrypoint"] = ["sh", "-c", command]
     return spec

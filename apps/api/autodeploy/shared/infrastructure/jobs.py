@@ -141,7 +141,7 @@ class WorkerCalls(IWorkerCalls):
 
 class Worker:
     def __init__(self, lanes: dict[str, int] | None = None) -> None:
-        self.lanes = lanes or {"default": 8, "build": 1}
+        self.lanes = lanes or {"default": 8, "build": 1, "job": 4}
         self.running: dict[UUID, tuple[str, asyncio.Task[None]]] = {}
         self.cancelled: set[UUID] = set()
         self.stopping = asyncio.Event()

@@ -9,19 +9,31 @@ from fastapi.responses import StreamingResponse
 
 from autodeploy.deployments.core.application.commands import (
     CancelDeploymentCommand,
+    CancelJobRunCommand,
     DeployCommand,
     RollBackCommand,
+    StartJobCommand,
 )
 from autodeploy.deployments.core.application.exceptions import DeploymentNotFound
 from autodeploy.deployments.core.application.handlers.deployments import GetDeploymentProgressQueryHandler
 from autodeploy.deployments.core.application.queries import (
     GetDeploymentProgressQuery,
     GetDeploymentQuery,
+    GetJobRunQuery,
     ListDeploymentsQuery,
+    ListJobRunsQuery,
+    ListJobsQuery,
 )
-from autodeploy.deployments.core.domain.ids import DeploymentID
+from autodeploy.deployments.core.domain.ids import DeploymentID, JobRunID
 from autodeploy.deployments.presentation import providers
-from autodeploy.deployments.presentation.schemas import DeployIn, DeploymentLog, DeploymentOut
+from autodeploy.deployments.presentation.schemas import (
+    DeployIn,
+    DeploymentLog,
+    DeploymentOut,
+    JobOut,
+    JobRunOut,
+    JobRunSummary,
+)
 from autodeploy.identity.presentation.security import CurrentUser, current_user
 from autodeploy.projects.core.domain.ids import ApplicationID
 
@@ -78,6 +90,40 @@ async def get_deployment_log(
     if progress is None:
         raise DeploymentNotFound("Deployment not found")
     return DeploymentLog.from_dto(progress)
+
+
+@router.get("/applications/{application_id}/jobs")
+async def list_jobs(application_id: UUID, handler: providers.ListJobs) -> list[JobOut]:
+    """Change them with the application's setting `jobs`."""
+    found = await handler.handle(ListJobsQuery(ApplicationID(application_id)))
+    return [JobOut.from_dto(item) for item in found]
+
+
+@router.post("/applications/{application_id}/jobs/{name}/runs", status_code=202)
+async def start_job(
+    application_id: UUID, name: str, user: CurrentUser, handler: providers.StartJob
+) -> JobRunSummary:
+    """Run it now. Read job-runs/{id} until in_progress is false."""
+    command = StartJobCommand(ApplicationID(application_id), name, user.email)
+    return JobRunSummary.from_dto(await handler.handle(command))
+
+
+@router.get("/applications/{application_id}/jobs/{name}/runs")
+async def list_job_runs(
+    application_id: UUID, name: str, handler: providers.ListJobRuns
+) -> list[JobRunSummary]:
+    found = await handler.handle(ListJobRunsQuery(ApplicationID(application_id), name))
+    return [JobRunSummary.from_dto(item) for item in found]
+
+
+@router.get("/job-runs/{run_id}")
+async def get_job_run(run_id: UUID, handler: providers.GetJobRun) -> JobRunOut:
+    return JobRunOut.from_dto(await handler.handle(GetJobRunQuery(JobRunID(run_id))))
+
+
+@router.post("/job-runs/{run_id}/cancel", status_code=202)
+async def cancel_job_run(run_id: UUID, handler: providers.CancelJobRun) -> None:
+    await handler.handle(CancelJobRunCommand(JobRunID(run_id)))
 
 
 @router.get("/deployments/{deployment_id}/stream")
