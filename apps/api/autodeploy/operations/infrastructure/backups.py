@@ -8,36 +8,21 @@ import asyncio
 import hashlib
 import shutil
 from pathlib import Path
-from typing import IO
 
 from pydantic import TypeAdapter
 from sqlalchemy import make_url
 
-from autodeploy.operations.core.application.exceptions import BackupFailed
 from autodeploy.operations.core.application.ports import BackupContents, IBackupStore
 from autodeploy.operations.core.domain.settings import Backup, BackupItem
+from autodeploy.resources.core.application.ports import Databases
+from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.shared.core.domain import clock
+from autodeploy.shared.infrastructure.process import dump_postgres, run
 
 PLATFORM_DB = "ad-platform-db"
 HELPER_IMAGE = "postgres:18-alpine"  # present on every installation; only its tar is used
 _lock = asyncio.Lock()
 _manifest = TypeAdapter(Backup)
-
-
-async def _run(*command: str, stdin: IO[bytes] | None = None, stdout: IO[bytes] | None = None) -> None:
-    process = await asyncio.create_subprocess_exec(
-        *command,
-        stdin=stdin or asyncio.subprocess.DEVNULL,
-        stdout=stdout or asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        _, errors = await process.communicate()
-    except asyncio.CancelledError:
-        process.kill()
-        raise
-    if process.returncode:
-        raise BackupFailed(f"{command[0]} failed: {errors.decode(errors='replace')[-500:]}")
 
 
 def _volume_command(volume: str, script: str, mode: str = "ro") -> tuple[str, ...]:
@@ -57,21 +42,12 @@ def _describe(work: Path, labels: dict[str, str]) -> list[BackupItem]:
     ]
 
 
-async def _dump(container: str, user: str, database: str, target: Path) -> None:
-    with target.open("wb") as file:
-        await _run(
-            "docker", "exec", container, "pg_dump", "-U", user, "-Fc", "--create", database, stdout=file
-        )
-    with target.open("rb") as file:  # read all of it back, without a database
-        await _run("docker", "exec", "-i", container, "sh", "-c", "pg_restore -f /dev/null", stdin=file)
-
-
 class DiskBackupStore(IBackupStore):
-    def __init__(self, home: Path, database_url: str, postgres: str) -> None:
+    def __init__(self, home: Path, database_url: str, databases: Databases) -> None:
         self._home = home
         self._root = home / "backups"
         self._database_url = make_url(database_url)
-        self._postgres = postgres  # container of the shared PostgreSQL
+        self._databases = databases
 
     async def create(self, contents: BackupContents) -> Backup:
         async with _lock:
@@ -99,21 +75,24 @@ class DiskBackupStore(IBackupStore):
         """Write every file; returns path -> description."""
         labels = {"platform.dump": "Platform settings, projects and history"}
         url = self._database_url
-        await _dump(PLATFORM_DB, str(url.username), str(url.database), work / "platform.dump")
+        await dump_postgres(PLATFORM_DB, str(url.username), str(url.database), work / "platform.dump")
         environment = self._home / "platform.env"
         if environment.exists():
             shutil.copyfile(environment, work / "platform.env")
             (work / "platform.env").chmod(0o600)
             labels["platform.env"] = "Server configuration and encryption key"
         if contents.databases:
-            command = ("docker", "exec", self._postgres, "pg_dumpall", "-U", "postgres", "--globals-only")
-            with (work / "roles.sql").open("wb") as file:
-                await _run(*command, stdout=file)
-            labels["roles.sql"] = "Database users"
             (work / "databases").mkdir()
-        for database, label in contents.databases.items():
-            path = f"databases/{database}.dump"
-            await _dump(self._postgres, "postgres", database, work / path)
+        if any(kind is ResourceKind.POSTGRES for kind, _ in contents.databases):
+            container = self._databases[ResourceKind.POSTGRES].container
+            with (work / "roles.sql").open("wb") as file:
+                await run(
+                    "docker", "exec", container, "pg_dumpall", "-U", "postgres", "--globals-only", stdout=file
+                )
+            labels["roles.sql"] = "Database users"
+        for (kind, name), label in contents.databases.items():
+            path = f"databases/{name}{kind.dump_suffix}"
+            await self._databases[kind].dump(name, work / path)
             labels[path] = label
         if contents.volumes:
             (work / "volumes").mkdir()
@@ -122,9 +101,9 @@ class DiskBackupStore(IBackupStore):
             # shortcut: copied while the application runs, so files that change right now may be torn.
             # Stop the application around the copy if one stores a database in a volume.
             with (work / path).open("wb") as file:
-                await _run(*_volume_command(volume, "tar czf - -C /data ."), stdout=file)
+                await run(*_volume_command(volume, "tar czf - -C /data ."), stdout=file)
             with (work / path).open("rb") as file:
-                await _run(*_volume_command(volume, "tar tzf - >/dev/null"), stdin=file)
+                await run(*_volume_command(volume, "tar tzf - >/dev/null"), stdin=file)
             labels[path] = label
         return labels
 
@@ -141,27 +120,13 @@ class DiskBackupStore(IBackupStore):
     async def is_intact(self, backup: Backup, item: BackupItem) -> bool:
         return await asyncio.to_thread(checksum, self._root / backup.name / item.path) == item.sha256
 
-    async def restore_database(self, backup: Backup, item: BackupItem, database: str) -> None:
-        new = f"{database}_new"
-        await self._sql(
-            f"DROP DATABASE IF EXISTS {new} WITH (FORCE)", f"CREATE DATABASE {new} OWNER {database}"
-        )
-        command = ("pg_restore", "-U", "postgres", "--exit-on-error", "--single-transaction", "-d", new)
-        with (self._root / backup.name / item.path).open("rb") as stream:
-            await _run("docker", "exec", "-i", self._postgres, *command, stdin=stream)
-        await self._sql(
-            f"DROP DATABASE IF EXISTS {database} WITH (FORCE)", f"ALTER DATABASE {new} RENAME TO {database}"
-        )
-
-    async def _sql(self, *statements: str) -> None:
-        options = [part for statement in statements for part in ("-c", statement)]
-        command = ("psql", "-qU", "postgres", "-v", "ON_ERROR_STOP=1", *options)
-        await _run("docker", "exec", self._postgres, *command)
+    async def restore_database(self, backup: Backup, item: BackupItem, kind: ResourceKind, name: str) -> None:
+        await self._databases[kind].restore(name, self._root / backup.name / item.path)
 
     async def restore_volume(self, backup: Backup, item: BackupItem, volume: str) -> None:
         file = self._root / backup.name / item.path
         with file.open("rb") as stream:
-            await _run(*_volume_command(volume, "tar tzf - >/dev/null"), stdin=stream)
+            await run(*_volume_command(volume, "tar tzf - >/dev/null"), stdin=stream)
         script = "find /data -mindepth 1 -delete && tar xzf - -C /data"
         with file.open("rb") as stream:
-            await _run(*_volume_command(volume, script, "rw"), stdin=stream)
+            await run(*_volume_command(volume, script, "rw"), stdin=stream)

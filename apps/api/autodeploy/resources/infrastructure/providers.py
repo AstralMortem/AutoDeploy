@@ -1,18 +1,20 @@
 """One class per shared service. Every method is idempotent: jobs may run twice."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import asyncpg  # type: ignore[import-untyped]
 import httpx
 from redis.asyncio import Redis
 
-from autodeploy.resources.core.application.ports import IServiceProvider, Providers
+from autodeploy.resources.core.application.ports import Databases, IDatabase, IServiceProvider, Providers
 from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.shared.infrastructure.config import get_config
+from autodeploy.shared.infrastructure.process import dump_postgres, run
 
 
-class Postgres(IServiceProvider):
+class Postgres(IDatabase):
     host, container, variable = "postgres", "ad-postgres", "DATABASE_URL"
     schemes: tuple[str, ...] = ("postgresql", "postgresql+asyncpg", "postgresql+psycopg", "postgres")
 
@@ -64,6 +66,168 @@ class Postgres(IServiceProvider):
 
     def variables(self, variable: str, scheme: str, name: str, password: str) -> dict[str, str]:
         return {variable: f"{scheme}://{name}:{password}@{self.host}:5432/{name}"}
+
+    async def dump(self, name: str, target: Path) -> None:
+        await dump_postgres(self.container, "postgres", name, target)
+
+    async def restore(self, name: str, source: Path) -> None:
+        new = f"{name}_new"
+        await self._sql(f"DROP DATABASE IF EXISTS {new} WITH (FORCE)", f"CREATE DATABASE {new} OWNER {name}")
+        command = ("pg_restore", "-U", "postgres", "--exit-on-error", "--single-transaction", "-d", new)
+        with source.open("rb") as file:
+            await run("docker", "exec", "-i", self.container, *command, stdin=file)
+        await self._sql(
+            f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", f"ALTER DATABASE {new} RENAME TO {name}"
+        )
+
+    async def _sql(self, *statements: str) -> None:
+        options = [part for statement in statements for part in ("-c", statement)]
+        await run(
+            *("docker", "exec", self.container, "psql", "-qU", "postgres", "-v", "ON_ERROR_STOP=1", *options)
+        )
+
+
+class MySQL(IDatabase):
+    """Its administrator can only log in inside the container, so everything runs there."""
+
+    host, variable = "mysql", "DATABASE_URL"
+    schemes: tuple[str, ...] = ("mysql", "mysql+pymysql", "mysql+aiomysql", "mysql+asyncmy", "mysql2")
+
+    def __init__(self, container: str) -> None:
+        self.container = container
+
+    async def _shell(self, script: str, **options: Any) -> bytes:
+        # The password comes from the container's own environment, never from an argument.
+        script = f'set -eo pipefail; export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; {script}'
+        return await run("docker", "exec", "-i", self.container, "bash", "-c", script, **options)
+
+    async def _sql(self, statements: str) -> bytes:
+        return await self._shell("mysql -uroot -N", stdin=statements.encode())
+
+    async def provision(self, name: str, password: str) -> None:
+        # `name` is r_<hex> and the password URL-safe base64: no quotes in either. _ matches any letter here.
+        pattern = name.replace("_", r"\_")
+        await self._sql(f"""
+            CREATE DATABASE IF NOT EXISTS {name};
+            CREATE USER IF NOT EXISTS '{name}'@'%';
+            ALTER USER '{name}'@'%' IDENTIFIED BY '{password}' WITH MAX_USER_CONNECTIONS 50;
+            GRANT ALL PRIVILEGES ON `{pattern}`.* TO '{name}'@'%';
+        """)
+
+    async def remove(self, name: str) -> None:
+        await self._sql(f"DROP DATABASE IF EXISTS {name}; DROP USER IF EXISTS '{name}'@'%';")
+
+    async def usage(self, name: str) -> dict[str, Any]:
+        output = await self._sql(f"""
+            SET SESSION information_schema_stats_expiry = 0;
+            SELECT IFNULL(SUM(data_length + index_length), 0) FROM information_schema.tables
+                WHERE table_schema = '{name}';
+            SELECT COUNT(*) FROM information_schema.processlist WHERE user = '{name}';
+        """)  # noqa: S608  # `name` is ours
+        size, connections = output.split()
+        return {"bytes": int(size), "connections": int(connections)}
+
+    async def ping(self) -> None:
+        await self._sql("SELECT 1")
+
+    def variables(self, variable: str, scheme: str, name: str, password: str) -> dict[str, str]:
+        return {variable: f"{scheme}://{name}:{password}@{self.host}:3306/{name}"}
+
+    async def dump(self, name: str, target: Path) -> None:
+        options = "--single-transaction --routines --triggers --events --no-tablespaces --set-gtid-purged=OFF"
+        with target.open("wb") as file:
+            await self._shell(f"mysqldump -uroot {options} {name} | gzip", stdout=file)
+        with target.open("rb") as file:
+            await self._shell("gzip -dc | tail -n 1 | grep -q '^-- Dump completed'", stdin=file)
+
+    async def restore(self, name: str, source: Path) -> None:
+        # A MySQL database cannot be renamed. So load it twice: first to prove that it works.
+        trial = f"{name}_new"
+        for database in (trial, name):
+            await self._sql(f"DROP DATABASE IF EXISTS {database}; CREATE DATABASE {database};")
+            with source.open("rb") as file:
+                await self._shell(f"gzip -dc | mysql -uroot {database}", stdin=file)
+        await self._sql(f"DROP DATABASE {trial};")
+
+
+class MongoDB(IDatabase):
+    """Its administrator is used inside the container only, so no driver is needed."""
+
+    host, variable = "mongodb", "MONGODB_URL"
+    schemes: tuple[str, ...] = ("mongodb",)
+
+    def __init__(self, container: str) -> None:
+        self.container = container
+
+    async def _shell(self, script: str, **options: Any) -> bytes:
+        return await run(
+            *("docker", "exec", "-i", self.container, "bash", "-c", f"set -eo pipefail; {script}"), **options
+        )
+
+    async def _js(self, script: str) -> bytes:
+        login = "db.getSiblingDB('admin').auth('root', process.env.MONGO_INITDB_ROOT_PASSWORD);"
+        return await self._shell("mongosh --quiet --file /dev/stdin", stdin=f"{login}\n{script}".encode())
+
+    async def _tool(self, command: str, **options: Any) -> bytes:
+        # As a file, because arguments are visible to every process.
+        login = """--config <(printf 'password: "%s"' "$MONGO_INITDB_ROOT_PASSWORD") -u root"""
+        return await self._shell(
+            command.replace("LOGIN", f"{login} --authenticationDatabase admin --quiet"), **options
+        )
+
+    async def provision(self, name: str, password: str) -> None:
+        # Both are free of quotes, see Postgres.
+        await self._js(f"""
+            const own = db.getSiblingDB('{name}');
+            const account = {{pwd: '{password}', roles: ['readWrite', 'dbAdmin']}};
+            own.getUser('{name}') ? own.updateUser('{name}', account)
+                : own.createUser({{user: '{name}', ...account}});
+        """)
+
+    async def remove(self, name: str) -> None:
+        await self._js(f"""
+            const own = db.getSiblingDB('{name}');
+            if (own.getUser('{name}')) own.dropUser('{name}');
+            own.dropDatabase();
+        """)
+
+    async def usage(self, name: str) -> dict[str, Any]:
+        output = await self._js(f"""
+            const used = db.getSiblingDB('{name}').stats();
+            const clients = db.getSiblingDB('admin').aggregate([
+                {{$currentOp: {{allUsers: true, idleConnections: true}}}},
+                {{$match: {{'effectiveUsers.user': '{name}'}}}},
+            ]).toArray();
+            print(used.dataSize + used.indexSize, clients.length);
+        """)
+        size, connections = output.split()
+        return {"bytes": int(size), "connections": int(connections)}
+
+    async def ping(self) -> None:
+        # Its shell takes most of a second of CPU time to start: too much for something done so often.
+        await self._shell("exec 3<>/dev/tcp/127.0.0.1/27017")
+
+    def variables(self, variable: str, scheme: str, name: str, password: str) -> dict[str, str]:
+        return {variable: f"{scheme}://{name}:{password}@{self.host}:27017/{name}"}
+
+    async def dump(self, name: str, target: Path) -> None:
+        with target.open("wb") as file:
+            await self._tool(f"mongodump LOGIN --db {name} --archive | gzip", stdout=file)
+        with target.open("rb") as file:
+            await self._shell("gzip -t", stdin=file)
+
+    async def restore(self, name: str, source: Path) -> None:
+        # A database cannot be renamed. So load it twice: first to prove that it works.
+        trial = f"{name}_new"
+        for database in (trial, name):
+            await self._js(f"db.getSiblingDB('{database}').dropDatabase()")
+            with source.open("rb") as file:
+                await self._tool(
+                    "gzip -dc | mongorestore LOGIN --archive --stopOnError "
+                    f"--nsInclude '{name}.*' --nsFrom '{name}.*' --nsTo '{database}.*'",
+                    stdin=file,
+                )
+        await self._js(f"db.getSiblingDB('{trial}').dropDatabase()")
 
 
 class RedisProvider(IServiceProvider):
@@ -147,10 +311,20 @@ class RabbitMQ(IServiceProvider):
 
 
 @lru_cache
-def get_providers() -> Providers:
+def get_databases() -> Databases:
     config = get_config()
     return {
         ResourceKind.POSTGRES: Postgres(config.postgres_admin_url.get_secret_value()),
+        ResourceKind.MYSQL: MySQL(config.mysql_container),
+        ResourceKind.MONGODB: MongoDB(config.mongodb_container),
+    }
+
+
+@lru_cache
+def get_providers() -> Providers:
+    config = get_config()
+    return {
+        **get_databases(),
         ResourceKind.REDIS: RedisProvider(config.redis_admin_url.get_secret_value()),
         ResourceKind.RABBITMQ: RabbitMQ(config.rabbitmq_admin_url.get_secret_value()),
     }

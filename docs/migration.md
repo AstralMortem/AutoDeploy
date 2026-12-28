@@ -20,7 +20,7 @@ What happens to the parts of the file:
 
 | Compose | AutoDeploy |
 |---|---|
-| Postgres, Redis, RabbitMQ and images based on them | a service. Extensions such as PostGIS are not there: check that you need none |
+| Postgres, MySQL, MariaDB, MongoDB, Redis, RabbitMQ and images based on them | a service. Extensions such as PostGIS are not there: check that you need none |
 | A variable with a URL to one of them | a link, which sets the variable |
 | `DB_HOST: db` and similar | left out. Read the whole address from `DATABASE_URL` instead |
 | `PASSWORD: abc`, a URL with a password, `${NAME}` | a name under `secrets`. The value is never in the result |

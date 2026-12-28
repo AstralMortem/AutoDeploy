@@ -32,6 +32,8 @@ _SERVICES = {
     ResourceKind.POSTGRES: {"postgres", "postgresql", "postgis", "timescaledb", "timescaledb-ha", "pgvector"},
     ResourceKind.REDIS: {"redis", "valkey", "redis-stack", "redis-stack-server", "keydb", "dragonfly"},
     ResourceKind.RABBITMQ: {"rabbitmq"},
+    ResourceKind.MYSQL: {"mysql", "mysql-server", "mariadb", "percona-server"},
+    ResourceKind.MONGODB: {"mongo", "mongodb", "mongodb-community-server", "percona-server-mongodb"},
 }
 _PROXIES = {"traefik", "nginx-proxy", "acme-companion", "nginx-proxy-manager"}
 _SECRET = re.compile(r"PASS|SECRET|TOKEN|PRIVATE|CREDENTIAL|DSN|(^|_)(API_?)?KEYS?($|_)", re.IGNORECASE)
@@ -398,6 +400,22 @@ def _compose_service(name: str, kind: ResourceKind) -> tuple[dict[str, Any], str
             }
             volume, image = "/var/lib/rabbitmq", "rabbitmq:4-management-alpine"
             address = f"{login}:5672/app"
+        case ResourceKind.MYSQL:
+            settings = {
+                "MYSQL_USER": "app",
+                "MYSQL_PASSWORD": f"${{{password}:?}}",
+                "MYSQL_DATABASE": "app",
+                "MYSQL_RANDOM_ROOT_PASSWORD": "yes",
+            }
+            volume, image = "/var/lib/mysql", "mysql:8.4"
+            address = f"{login}:3306/app"
+        case ResourceKind.MONGODB:
+            settings = {
+                "MONGO_INITDB_ROOT_USERNAME": "app",
+                "MONGO_INITDB_ROOT_PASSWORD": f"${{{password}:?}}",
+            }
+            volume, image = "/data/db", "mongo:8"
+            address = f"{login}:27017/app?authSource=admin"
     container = {
         "image": image,
         **({"environment": settings} if settings else {}),

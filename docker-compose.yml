@@ -180,8 +180,56 @@ services:
     mem_limit: ${RABBITMQ_MEMORY_LIMIT:-512m}
     networks: [services]
 
+  # --- one profile each, for they need more memory: COMPOSE_PROFILES=services,mysql,mongodb ---
+
+  mysql:
+    image: mysql:8.4
+    container_name: ad-mysql
+    profiles: [mysql]
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - mysqld
+      - --performance-schema=OFF
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-128M}
+      - --skip-log-bin
+      - --skip-name-resolve
+      - --mysqlx=OFF
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-}
+      # The platform works inside the container; applications could reach any other address.
+      MYSQL_ROOT_HOST: localhost
+    volumes: [mysql:/var/lib/mysql]
+    healthcheck:
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, --silent]
+      interval: 10s
+      start_period: 60s
+    mem_limit: ${MYSQL_MEMORY_LIMIT:-768m}
+    networks: [services]
+
+  mongodb:
+    image: mongo:8
+    container_name: ad-mongodb
+    profiles: [mongodb]
+    restart: unless-stopped
+    logging: *logging
+    command: [--wiredTigerCacheSizeGB, "${MONGODB_CACHE_GB:-0.25}"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_PASSWORD:-}
+    volumes: [mongodb:/data/db, mongodb-config:/data/configdb]
+    healthcheck:
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/27017"]
+      interval: 10s
+      start_period: 60s
+    mem_limit: ${MONGODB_MEMORY_LIMIT:-768m}
+    networks: [services]
+
 volumes:
   buildx:
+  mysql:
+  mongodb:
+  mongodb-config:
   postgres:
   redis:
   rabbitmq:

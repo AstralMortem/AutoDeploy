@@ -23,7 +23,7 @@ flowchart TB
   W -->|only socket holder| D[[Docker Engine]]
   W -->|route files| T
   W --> BK[BuildKit container<br/>CPU / RAM limits]
-  W --> S[(shared Postgres, Redis, RabbitMQ)]
+  W --> S[(shared Postgres, Redis, RabbitMQ,<br/>MySQL, MongoDB)]
   T --> A1[app containers]
   A1 --> S
   AL[Alloy] --> OBS[Loki, Prometheus, Tempo, Pyroscope]
@@ -39,7 +39,7 @@ flowchart TB
 |---|---|---|
 | `ad-control` (internal) | platform Postgres, api, worker | metadata; never reachable from apps |
 | `ad-edge` | Traefik, api, worker | panel routing |
-| `ad-services` (internal) | shared Postgres, Redis, RabbitMQ, worker | provisioning |
+| `ad-services` (internal) | shared Postgres, Redis, RabbitMQ, MySQL, MongoDB, worker | provisioning |
 | `ad-env-<id>` | one environment's apps, plus Traefik, Alloy and the shared services | app traffic, isolated per environment |
 | `ad-observability` | observability stack, api, worker | telemetry queries, alert rules |
 

@@ -14,7 +14,7 @@ would give a shell.
 | Forged webhook, replay | HMAC-SHA256 in constant time, unique delivery id |
 | Malicious Dockerfile | BuildKit container with limits and timeout, no platform network |
 | Malicious app container | no socket, no privileges, `no-new-privileges`, memory, CPU and PID limits, own network |
-| App reads another app's data | own Postgres role and database, Redis ACL + key prefix, RabbitMQ vhost |
+| App reads another app's data | own Postgres role and database, Redis ACL + key prefix, RabbitMQ vhost, MySQL and MongoDB user with rights on its own database only |
 | Secrets leak via PR | no previews for forks; a preview gets its template environment's variables, so use a staging environment as template |
 | Secrets in image layers | runtime injection; build secrets use BuildKit secret mounts |
 | Unnoticed changes | audit log of every change with user and address, without request bodies |

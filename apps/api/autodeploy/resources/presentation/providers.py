@@ -13,12 +13,12 @@ from autodeploy.resources.core.application.handlers.resources import (
     RotateResourceCommandHandler,
 )
 from autodeploy.resources.core.application.handlers.services import GetServicesQueryHandler
-from autodeploy.resources.infrastructure.providers import get_providers
+from autodeploy.resources.infrastructure.providers import get_databases, get_providers
 from autodeploy.shared.infrastructure.crypto import get_cipher
 from autodeploy.shared.presentation.http.wiring import provide
 from autodeploy.unit_of_work import SAUnitOfWork
 
-__all__ = ["get_providers"]  # for the modules that act on the shared services
+__all__ = ["get_databases", "get_providers"]  # for the modules that act on the shared services
 
 GetServices = Annotated[GetServicesQueryHandler, provide(lambda: GetServicesQueryHandler(SAUnitOfWork()))]
 ListResources = Annotated[

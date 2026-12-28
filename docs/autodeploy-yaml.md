@@ -4,7 +4,7 @@ Put a file named `autodeploy.yaml` in the root of a GitHub repository. **New pro
 shows what it describes, asks for the secrets, and creates and deploys everything in one step.
 
 ```yaml
-# Databases, caches and queues: a name of your choice, and postgres, redis or rabbitmq.
+# Databases, caches and queues: a name of your choice, and postgres, mysql, mongodb, redis or rabbitmq.
 services:
   db: postgres
   cache: redis

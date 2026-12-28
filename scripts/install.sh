@@ -9,6 +9,7 @@
 #   PROFILE=minimal       the panel only
 #   PROFILE=standard      + shared PostgreSQL, Redis and RabbitMQ; monitoring from 4 GB of memory (default)
 #   PROFILE=full          + monitoring, whatever the memory
+#   For MySQL and MongoDB add their names to COMPOSE_PROFILES in platform.env, and run this again.
 #   OBSERVABILITY=true    monitoring on or off: dashboards, metrics, traces, log history, alert rules
 #   HTTP_PORT=80  HTTPS_PORT=443  AUTODEPLOY_HOME=/opt/autodeploy  AUTODEPLOY_REF=main
 set -euo pipefail
@@ -141,6 +142,8 @@ write_settings() {
   setting POSTGRES_PASSWORD "$(random 24)"
   setting REDIS_PASSWORD "$(random 24)"
   setting RABBITMQ_PASSWORD "$(random 24)"
+  setting MYSQL_PASSWORD "$(random 24)"
+  setting MONGODB_PASSWORD "$(random 24)"
   setting COMPOSE_PROFILES "$([[ $PROFILE == minimal ]] || echo services)"
   setting SETUP_TOKEN "$(random 16)"
   setting OBSERVABILITY "$OBSERVABILITY"

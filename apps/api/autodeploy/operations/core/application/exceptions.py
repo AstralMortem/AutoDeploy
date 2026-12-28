@@ -6,7 +6,6 @@ from autodeploy.shared.core.application.exceptions import ApplicationError, NotF
 class OperationsErrorCode(StrEnum):
     BACKUP_NOT_FOUND = auto()
     NOT_RESTORABLE = auto()
-    BACKUP_FAILED = auto()
     RESTORE_FAILED = auto()
     REMOTE_REFUSED = auto()
     CHANNEL_NOT_FOUND = auto()
@@ -20,10 +19,6 @@ class BackupNotFound(NotFound):
 
 class NotRestorable(ApplicationError):
     code: StrEnum = OperationsErrorCode.NOT_RESTORABLE
-
-
-class BackupFailed(ApplicationError):
-    code: StrEnum = OperationsErrorCode.BACKUP_FAILED
 
 
 class RestoreFailed(ApplicationError):

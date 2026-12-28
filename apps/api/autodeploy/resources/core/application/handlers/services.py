@@ -117,7 +117,7 @@ class MeasureUsageCommandHandler(_ServiceWork, CommandHandler[MeasureUsageComman
             status = await self._uow.settings.get(ServicesStatus)
             resources = await self._uow.resources.list_ready()
         for resource in resources:
-            if status is None or not status.services[resource.kind].healthy:
+            if status is None or not status.of(resource.kind).healthy:
                 continue
             usage = await self._providers[resource.kind].usage(resource.identifier)
             async with self._uow:

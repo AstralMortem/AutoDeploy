@@ -26,17 +26,29 @@ These settings count on the first run. To add the shared services later, set `CO
 `platform.env` and run `install.sh` again; for metrics, traces and log history set `OBSERVABILITY=true`
 ([more](observability.md#turn-it-on)).
 
+MySQL and MongoDB are not installed by default, because each needs about as much memory as the other services together.
+Name the ones you want, and run `install.sh` again:
+
+```bash
+COMPOSE_PROFILES=services,mysql,mongodb
+```
+
+MongoDB needs a CPU with AVX. On an old or virtual CPU without it, its container does not start.
+
 ## Memory, measured when idle
 
 | Part | Memory |
 |---|---|
 | Panel: api, worker, Traefik, database | 300-380 MB |
 | Shared Postgres, Redis, RabbitMQ | 160-190 MB |
+| Shared MySQL | 200 MB |
+| Shared MongoDB | 130 MB |
 | Observability (Alloy, Loki, Prometheus, Tempo, Pyroscope, node-exporter) | 1.1 GB |
 | A build | up to `BUILD_MEMORY_MB`, 2 GB by default |
 
 The limits `BUILD_MEMORY_MB`, `BUILD_CPUS`, `BUILD_CONCURRENCY`, `BUILD_CACHE`, `BUILD_TIMEOUT_MINUTES`,
-`POSTGRES_MEMORY_LIMIT`, `REDIS_MAXMEMORY`, `REDIS_MEMORY_LIMIT` and `RABBITMQ_MEMORY_LIMIT` go into
+`POSTGRES_MEMORY_LIMIT`, `REDIS_MAXMEMORY`, `REDIS_MEMORY_LIMIT`, `RABBITMQ_MEMORY_LIMIT`, `MYSQL_MEMORY_LIMIT`,
+`MYSQL_BUFFER_POOL`, `MONGODB_MEMORY_LIMIT` and `MONGODB_CACHE_GB` go into
 `platform.env`. Memory and CPU of builds apply to a new build container:
 `docker rm -f buildx_buildkit_ad-builder0`.
 

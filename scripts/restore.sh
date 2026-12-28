@@ -32,6 +32,11 @@ key() { sed -n 's/^SECRET_KEY=//p' "$1"; }
   die "SECRET_KEY differs from the backup's, so its secrets could not be read. Use the platform.env from the backup"
 [[ ! -f $BACKUP/roles.sql ]] || docker inspect ad-postgres >/dev/null 2>&1 ||
   die "the backup has databases, but the shared services are not installed. Set COMPOSE_PROFILES=services in $ENV_FILE and run install.sh"
+for kind in mysql:sql.gz mongodb:archive.gz; do
+  compgen -G "$BACKUP/databases/*.${kind#*:}" >/dev/null || continue
+  docker inspect "ad-${kind%:*}" >/dev/null 2>&1 ||
+    die "the backup has ${kind%:*} databases, but ${kind%:*} is not installed. Add ${kind%:*} to COMPOSE_PROFILES in $ENV_FILE and run install.sh"
+done
 confirm "This replaces the data on this server with the backup $(basename "$BACKUP")." RESTORE
 FAILURE_HINT="The restore did not finish. Fix the problem above and run it again: it starts over."
 
@@ -53,6 +58,17 @@ restore_database() { # <dump>
   docker exec ad-postgres psql -qU postgres -c "DROP DATABASE IF EXISTS $(basename "$1" .dump) WITH (FORCE)"
   docker exec -i ad-postgres pg_restore -U postgres --exit-on-error --create -d postgres < "$1"
 }
+restore_mysql() { # <dump>. The users are created again at the end, from the platform's own list.
+  local name
+  name=$(basename "$1" .sql.gz)
+  docker exec -i ad-mysql bash -eo pipefail -c "export MYSQL_PWD=\$MYSQL_ROOT_PASSWORD
+    mysql -uroot -e 'DROP DATABASE IF EXISTS $name; CREATE DATABASE $name'; gzip -dc | mysql -uroot $name" < "$1"
+}
+restore_mongodb() { # <dump>
+  docker exec -i ad-mongodb bash -eo pipefail -c "gzip -dc | mongorestore --quiet --archive --drop --stopOnError \
+    --config <(printf 'password: \"%s\"' \"\$MONGO_INITDB_ROOT_PASSWORD\") -u root --authenticationDatabase admin \
+    --nsInclude '$(basename "$1" .archive.gz).*'" < "$1"
+}
 restore_volume() { # <archive>
   docker run --rm -i --network none --volume "$(basename "$1" .tar.gz):/data" --entrypoint sh postgres:18-alpine \
     -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' < "$1"
@@ -71,6 +87,12 @@ if [[ -f $BACKUP/roles.sql ]]; then
     [[ ! -e $dump ]] || step "Restoring database $(basename "$dump" .dump)" restore_database "$dump"
   done
 fi
+for dump in "$BACKUP"/databases/*.sql.gz; do
+  [[ ! -e $dump ]] || step "Restoring database $(basename "$dump" .sql.gz)" restore_mysql "$dump"
+done
+for dump in "$BACKUP"/databases/*.archive.gz; do
+  [[ ! -e $dump ]] || step "Restoring database $(basename "$dump" .archive.gz)" restore_mongodb "$dump"
+done
 for archive in "$BACKUP"/volumes/*.tar.gz; do
   [[ ! -e $archive ]] || step "Restoring volume $(basename "$archive" .tar.gz)" restore_volume "$archive"
 done

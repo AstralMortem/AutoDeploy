@@ -406,7 +406,7 @@ WEB = "applications: {web: {image: 'nginx:alpine', port: 80}}"
         ("applications: {web: {port: http}}", "applications.web.port"),
         ("applications: {web: {repository: evil/x}}", "cannot be set here"),
         ("applications: {web: {services: [db]}}", "not under services"),
-        ("services: {db: mysql}\napplications: {web: {}}", "services.db"),
+        ("services: {db: oracle}\napplications: {web: {}}", "services.db"),
         ("applications: {web: {health_path: /health}}", "needs a port"),
         ("applications: {web: {domains: [a.example.com]}}", "domains need a port"),
         ("applications: {web: {variables: {A: b}, secrets: [A]}}", "either a variable or a secret"),

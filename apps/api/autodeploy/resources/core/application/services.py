@@ -28,7 +28,7 @@ async def create_resource(
     uow: IResourcesUnitOfWork, cipher: ICipher, environment: Environment, name: str, kind: ResourceKind
 ) -> Resource:
     status = await uow.settings.get(ServicesStatus)
-    if status is None or not status.services[kind].installed:
+    if status is None or not status.of(kind).installed:
         raise ServiceNotInstalled(
             f"{kind} is not installed. Enable the services profile, see docs/operations.md"
         )

@@ -33,7 +33,7 @@ from autodeploy.shared.presentation.http.schemas import (
 
 _IMAGE = re.compile(r"[a-z0-9][a-z0-9._/:-]*(:[A-Za-z0-9_][\w.-]{0,127})?(@sha256:[0-9a-f]{64})?")
 # Names Docker gives the shared services in every environment network.
-RESERVED = {"postgres", "redis", "rabbitmq", "alloy", "traefik", "localhost"}
+RESERVED = {"postgres", "redis", "rabbitmq", "mysql", "mongodb", "alloy", "traefik", "localhost"}
 
 
 def _image(value: str) -> str:

@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any, Protocol
 
 from autodeploy.deployments.core.application.ports import IDeploymentsUnitOfWork
@@ -36,4 +37,17 @@ class IServiceProvider(Protocol):
     def variables(self, variable: str, scheme: str, name: str, password: str) -> dict[str, str]: ...
 
 
+class IDatabase(IServiceProvider, Protocol):
+    """A service whose content is part of backups."""
+
+    async def dump(self, name: str, target: Path) -> None:
+        """The file was read back afterwards."""
+        ...
+
+    async def restore(self, name: str, source: Path) -> None:
+        """The old content goes only after the new one was loaded without an error."""
+        ...
+
+
+type Databases = Mapping[ResourceKind, IDatabase]
 type Providers = Mapping[ResourceKind, IServiceProvider]

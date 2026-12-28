@@ -10,7 +10,7 @@ const state = reactive({ kind: 'postgres' as ResourceKind, name: '' })
 const { pending, run } = useAction()
 
 const items = computed(() => Object.entries(resourceKinds).map(([value, kind]) => {
-  const installed = status.value?.services[value as ResourceKind].installed
+  const installed = status.value?.services[value as ResourceKind]?.installed
   return { value, label: kind.label, icon: kind.icon, description: installed ? kind.description : 'Not installed on this server', disabled: !installed }
 }))
 

@@ -14,6 +14,8 @@ os.environ["SECRET_KEY"] = "A" * 43 + "="
 os.environ["POSTGRES_ADMIN_URL"] = f"{SERVER}/postgres"
 os.environ["REDIS_ADMIN_URL"] = "redis://default:test@127.0.0.1:56379"
 os.environ["RABBITMQ_ADMIN_URL"] = "http://admin:test@127.0.0.1:55673"
+os.environ["MYSQL_CONTAINER"] = "ad-test-mysql"
+os.environ["MONGODB_CONTAINER"] = "ad-test-mongodb"
 os.environ["SETUP_TOKEN"] = "setup-token"
 
 import asyncpg
