@@ -1,6 +1,6 @@
 # autodeploy.yaml
 
-Put a file named `autodeploy.yaml` in the root of a GitHub repository. **New project > GitHub** then reads it,
+Describes a whole project in one file. Put it, named `autodeploy.yaml`, in the root of a GitHub repository. **New project > GitHub** then reads it,
 shows what it describes, asks for the secrets, and creates and deploys everything in one step.
 
 ```yaml
@@ -142,7 +142,7 @@ Settings of a panel:
 | `width`, `height` | `6`, `240` | 3, 4, 6, 8 or 12 of 12 columns; 120, 240 or 400 pixels |
 
 A variable has `name`, `title`, `kind` (`label` or `text`), `source`, `field` (the label whose values are offered) and
-`selector`. How queries use them: [Dashboards in the panel](observability.md#dashboards-in-the-panel).
+`selector`. How queries use them: [Dashboards](dashboards.md#panels).
 
 Settings of an alert:
 
@@ -177,6 +177,19 @@ a renamed one is a new one.
 - You need not write it by hand: it can be made from a `docker-compose.yml`, or exported from a project. See
   [migration](migration.md).
 - **Never write a secret into the file.** Anyone who can read the repository can read it. List its name under `secrets`.
-- A push does not apply changes to the file. See the next section.
+- A push does not apply changes to the file: press [**Recreate from file**](#apply-changes-to-the-file).
 - It is read from the branch you pick, and that branch is what the applications deploy.
 - Everything is created, or nothing. An unknown or misspelled setting is an error, not ignored.
+
+## Limits
+
+| What | At most |
+|---|---|
+| Size of the file | 64 KB |
+| `services`, `applications` | 20 each |
+| `dashboards`, `alerts` | 10 and 50 |
+| Of one application: `services`, `domains`, `volumes`, `jobs` | 20 each |
+| Of one application: `variables`, `secrets` | 200 and 100 |
+
+Names of services and applications have only lowercase letters, digits and dashes, start with a letter, and are at most 40 characters
+long. `postgres`, `redis`, `rabbitmq`, `mysql`, `mongodb`, `alloy`, `traefik` and `localhost` cannot be names of applications.

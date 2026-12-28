@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from autodeploy.github.core.application.commands import BlueprintContent
 from autodeploy.github.core.application.exceptions import CatalogEntryNotFound
@@ -40,23 +40,27 @@ class CatalogEntry(Response):
     title: str
     description: str
     category: str
-    icon: str
+    icon: str = Field(description="Name of the icon in the panel", examples=["i-simple-icons-grafana"])
     website: str
     images: list[str]
-    memory_mb: int
-    services: list[ResourceKind]  # shared ones that it gets a part of
+    memory_mb: int = Field(description="Memory limit of its containers together, in MB")
+    services: list[ResourceKind] = Field(
+        description="Shared services that it gets a part of. They have to be installed"
+    )
 
 
 class InstallIn(BaseModel):
-    name: AppName
+    name: AppName = Field(
+        description="Of the application. In a new project also of the project", examples=["grafana"]
+    )
 
 
 class Installed(Response):
     """The passwords are shown only now: later they are secrets of the application."""
 
     project_id: UUID
-    login: str
-    secrets: dict[str, str]
+    login: str = Field(description="How to sign in, in words")
+    secrets: dict[str, str] = Field(description="Generated passwords by variable name")
 
 
 def list_entries() -> list[CatalogEntry]:

@@ -1,4 +1,6 @@
-# Moving from another platform
+# Migration
+
+How to move here from another platform, and away again.
 
 Everything here only translates text. Nothing is saved or deployed until you confirm, and the result comes with a list of what
 could not be translated. Read that list: it is the work that is left.
@@ -75,5 +77,5 @@ Queries are not run while importing. Labels may have other names here, so look a
 Exports have the names of secrets, not their values. The Compose file starts its own databases and reads passwords and secrets from a
 `.env` file next to it. The Grafana rules expect data sources with the ids `prometheus` and `loki`.
 
-Scripts and [AI assistants](integrations.md) can use the same converters: `POST /api/v1/monitoring/convert` and
+Scripts and [AI assistants](mcp.md) can use the same converters: `POST /api/v1/monitoring/convert` and
 `POST /api/v1/github/convert/compose`.

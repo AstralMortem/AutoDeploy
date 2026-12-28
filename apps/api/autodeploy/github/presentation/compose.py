@@ -10,6 +10,8 @@ import shlex
 from collections.abc import Callable, Iterator
 from typing import Any
 
+from pydantic import Field
+
 from autodeploy.github.core.application.exceptions import InvalidBlueprint
 from autodeploy.github.core.application.queries import ExportedApplication, ExportedEnvironmentDTO
 from autodeploy.github.presentation.blueprint import _SOURCE, Blueprint, BlueprintApp, RepositoryRef
@@ -58,8 +60,8 @@ _NO_EQUIVALENT = (
 
 
 class ComposeImport(Response):
-    yaml: str
-    notes: list[str]
+    yaml: str = Field(description="The autodeploy.yaml")
+    notes: list[str] = Field(description="What could not be translated, or has to be checked")
 
 
 def import_compose(content: str, providers: Providers) -> ComposeImport:
@@ -145,7 +147,7 @@ class _Conversion:
         if any(kind is ResourceKind.REDIS for _, kind in self._services.values()):
             self._note(
                 "Redis is shared: applications may only use keys that start with REDIS_KEY_PREFIX. "
-                "See docs/operations.md for Celery"
+                "See docs/databases.md for Celery"
             )
         services = {own: kind.value for own, kind in self._services.values()}
         return {"services": services, "applications": applications}

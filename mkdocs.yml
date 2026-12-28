@@ -30,20 +30,42 @@ nav:
   - Start:
       - Getting started: getting-started.md
       - Try it on your computer: local.md
+      - Concepts: concepts.md
       - Common tasks: tasks.md
-  - Use:
-      - autodeploy.yaml: autodeploy-yaml.md
+  - Guides:
+      - Projects and environments: projects.md
+      - Applications: applications.md
+      - Deployments: deployments.md
+      - Variables: variables.md
+      - Databases, caches and queues: databases.md
+      - Domains: domains.md
+      - GitHub: github.md
+      - Jobs: jobs.md
+      - Catalog: catalog.md
+      - Users and access: users.md
       - Migration: migration.md
+  - Monitoring:
       - Observability: observability.md
-      - API and MCP: integrations.md
+      - Dashboards: dashboards.md
+      - Alerts: alerts.md
+      - Errors: errors.md
+  - Reference:
+      - autodeploy.yaml: autodeploy-yaml.md
+      - API: api.md
+      - MCP server: mcp.md
+      - Configuration: configuration.md
+      - Scripts: scripts.md
   - Run a server:
-      - Operations: operations.md
+      - Install and change: operations.md
+      - Backups: backups.md
+      - Upgrade: upgrades.md
       - Security: security.md
+      - Troubleshooting: troubleshooting.md
   - Development:
-      - Develop AutoDeploy: development.md
+      - Scope and status: scope.md
       - Architecture: architecture.md
       - Decisions: adr.md
-      - Plan and progress: PLAN.md
+      - Develop AutoDeploy: development.md
 
 markdown_extensions:
   - tables

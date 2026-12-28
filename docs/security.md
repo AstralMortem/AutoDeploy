@@ -21,7 +21,8 @@ An administrator adds members at the bottom of the page of a project. API tokens
   `autodeploy.yaml` do. Others, also the built-in dashboards, are for administrators: they show every project.
 - Everyone who is signed in sees the load of the server and the list of connected GitHub repositories.
 - The logs and variables of an application may hold secrets, and a viewer reads the logs.
-- After an upgrade from a version without permissions, every member is an editor of every project that existed.
+
+## Threats
 
 | Threat | Mitigation |
 |---|---|
@@ -42,11 +43,14 @@ An administrator adds members at the bottom of the page of a project. API tokens
 
 ## Known limits
 
+- Everybody who can deploy is trusted with the whole server: a container is not a wall against somebody who tries.
+
 - Runtime variables are visible to root on the host via `docker inspect`.
 - Redis has one keyspace: ACLs block access to others' keys, but memory is shared.
 - Backups contain the encryption key next to the data it protects, readable by root only.
 - The BuildKit container and Alloy (cAdvisor) run privileged.
-- Until a platform domain is set, the panel is plain HTTP. Set the domain first on a public server.
+- Until a panel domain is set, the panel is plain HTTP. Set the domain first on a public server.
+- `/api/docs` opens without a login, but is an empty page: the description of the API needs a login or a token.
 
 ## Encryption key
 

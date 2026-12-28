@@ -41,17 +41,25 @@ _Title = Annotated[str, Field(min_length=1, max_length=100)]
 
 
 class RepositoryRef(BaseModel):
-    installation_id: int
+    installation_id: int = Field(description="From the list of repositories")
     repository: Repository
-    branch: GitRef
+    branch: GitRef = Field(description="Where to read the file", examples=["main"])
 
 
 class ServiceLink(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: Name
-    variable: VariableName | None = None
-    scheme: str | None = None
+    name: Name = Field(description="A name under `services`", examples=["db"])
+    variable: VariableName | None = Field(
+        default=None,
+        description="Where its address goes. Null: the usual name for its kind",
+        examples=["DATABASE_URL"],
+    )
+    scheme: str | None = Field(
+        default=None,
+        description="Start of the address. Null: the usual one for its kind",
+        examples=["postgresql+asyncpg"],
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -164,7 +172,12 @@ class Blueprint(BaseModel):
 class BlueprintIn(RepositoryRef):
     """The file is read again, from here."""
 
-    secrets: dict[VariableName, _Value] = Field(default={}, repr=False)
+    secrets: dict[VariableName, _Value] = Field(
+        default={},
+        repr=False,
+        description="Values for the names that the file lists as secrets. Write-only",
+        examples=[{"API_KEY": "value"}],
+    )
 
     def to_content(
         self, blueprint: Blueprint, stored: EnvironmentContentDTO | None = None, *, is_admin: bool
@@ -223,21 +236,25 @@ class CreatedProject(Response):
 
 class BlueprintAppOut(Response):
     name: str
-    image: str | None
+    image: str | None = Field(description="Null: built from the repository")
     port: int | None
-    services: list[str]
+    services: list[str] = Field(description="Names of the resources that it uses")
     domains: list[str]
 
 
 class BlueprintOut(Response):
     """What the file would create, to look at before creating it."""
 
-    services: dict[str, ResourceKind]
+    services: dict[str, ResourceKind] = Field(
+        description="Databases, caches and queues: the kind by name", examples=[{"db": "postgres"}]
+    )
     applications: list[BlueprintAppOut]
     dashboards: list[str]
     alerts: list[str]
-    secrets: list[str]  # that need a value
-    unmentioned: list[str]  # in the environment, but not in the file
+    secrets: list[str] = Field(description="Names that need a value")
+    unmentioned: list[str] = Field(
+        description="Exists in the environment, but not in the file. Stays as it is"
+    )
 
     @classmethod
     def from_blueprint(cls, blueprint: Blueprint, stored: EnvironmentContentDTO | None = None) -> Self:

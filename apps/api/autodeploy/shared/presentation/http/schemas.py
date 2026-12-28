@@ -24,9 +24,18 @@ def _hostname(value: str) -> str:
 
 Hostname = Annotated[str, AfterValidator(_hostname)]
 # Names double as hostnames and container name parts.
-Name = Annotated[str, Field(pattern=r"^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$")]
+_NAME = "Lowercase letters, digits and dashes, at most 40. Starts with a letter"
+Name = Annotated[str, Field(pattern=r"^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$", description=_NAME)]
 VariableName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")]
-Repository = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", max_length=200)]
+Repository = Annotated[
+    str,
+    Field(
+        pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+        max_length=200,
+        description="Owner and name",
+        examples=["octocat/hello-world"],
+    ),
+]
 # git reads a leading dash as an option.
 GitRef = Annotated[str, Field(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_./+@#-]*$", max_length=250)]
 RelativePath = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.@-][A-Za-z0-9_./@-]*$", max_length=200)]

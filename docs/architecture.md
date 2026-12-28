@@ -1,5 +1,7 @@
 # Architecture
 
+How AutoDeploy is built. Why it is built like this is in [Decisions](adr.md), and what it does not want to be in [Scope](scope.md).
+
 ## Context
 
 ```mermaid
@@ -185,13 +187,15 @@ sequenceDiagram
 
 `/api/v1`: `setup`, `auth`, `users`, `tokens`, `settings`, `projects`, `environments`, `applications`,
 `deployments`, `resources`, `domains`, `github`, `infrastructure`, `observability`, `dashboards`, `errors`, `backups`,
-`events`, `audit`. OpenAPI is served at `/api/docs` to signed-in users only. Live logs use SSE with
+`events`, `audit`, `catalog`, `alerts`. The OpenAPI schema, `/api/openapi.json`, needs a session or an API token. `/api/docs` is a public page
+without any content of its own: it loads the schema with the visitor's session or token. Descriptions come from the docstrings and
+`Field(description=...)` in the code, common errors from `shared/presentation/http/openapi.py`. Live logs use SSE with
 `Last-Event-ID`; state is in Postgres, so any API process can resume a stream. `POST /api/<number>/envelope/`
 receives errors from Sentry SDKs; its key is the only login, and applications reach it as `http://ad-traefik`.
 
 Every endpoint takes the session cookie or an API token (`Authorization: Bearer`); `current_user` in
 `identity/presentation/security.py` decides. What needs `current_session` is for browsers only. `/mcp` offers the same API
-to AI assistants (`autodeploy/mcp.py`). See [integrations.md](integrations.md).
+to AI assistants (`autodeploy/mcp.py`). See [API](api.md) and [MCP server](mcp.md).
 
 ## Frontend (`apps/web`)
 
@@ -200,7 +204,7 @@ domains, resources, logs, metrics, traces, settings), deployments, infrastructur
 
 ## Install, upgrade, recovery
 
-How to do it: [operations.md](operations.md).
+How to do it: [Run a server](operations.md), [Backups](backups.md), [Upgrade](upgrades.md).
 
 - `install.sh` is idempotent: it creates missing files and never rewrites an existing `platform.env`.
 - `upgrade.sh`: backup, fetch, build, migrate, restart. Migrations are forward-only; recovery is a restore.
