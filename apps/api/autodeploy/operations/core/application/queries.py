@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from autodeploy.operations.core.domain.entities import AuditEntry, Event
-from autodeploy.operations.core.domain.settings import Backup, BackupSettings
+from autodeploy.operations.core.domain.settings import Backup, BackupSettings, RemoteBackupSettings
 from autodeploy.shared.core.application.queries import Query, QueryResultDTO
 
 
@@ -80,4 +80,6 @@ class AuditEntryDTO(QueryResultDTO):
 class BackupStatusDTO(QueryResultDTO):
     settings: BackupSettings
     backups: list[Backup]
+    remote: RemoteBackupSettings | None
+    remote_backups: list[Backup]
     running: bool

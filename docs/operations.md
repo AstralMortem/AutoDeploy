@@ -61,8 +61,17 @@ now. Every file is read back before a backup counts, and a failure raises an ale
 - Not included: Redis and RabbitMQ content, images (they are built again).
 - Volumes are copied while applications run. A database that lives in a volume may be copied in the middle of
   a write: use the shared Postgres for data that matters, or stop the application for the backup.
-- **They stay on this server.** Copy `/opt/autodeploy/backups` elsewhere, for example with a nightly
-  `rsync` or `restic` started from another machine. They contain the encryption key: store them like a password.
+- They contain the encryption key: store them like a password.
+
+**Copy them off this server**, or a broken disk takes the backups too. In **Settings > Backups > Copy to a bucket** connect
+any storage that speaks S3: AWS, Cloudflare R2, Backblaze B2, Hetzner, MinIO. Every backup is then copied after it is made, and
+the bucket keeps its own number of them. A failed copy raises an alert and is made up for with the next one.
+
+- Use a private bucket of its own, and a key that can only read, write, list and delete there.
+- The files are not encrypted before they are sent. Turn on encryption in the bucket.
+- One folder for each server. A folder that belongs to another server is refused.
+- **Fetch** brings a copy back to this server, where it is restored like any other. On a new server take `platform.env` from the
+  bucket first, install with it, connect the bucket and fetch.
 
 One database or volume is restored in **Settings > Backups**. A whole server:
 

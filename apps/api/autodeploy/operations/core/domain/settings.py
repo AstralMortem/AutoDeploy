@@ -52,6 +52,21 @@ class BackupSettings(SettingsDocument):
 
 
 @dataclass(slots=True, frozen=True)
+class RemoteBackupSettings(SettingsDocument):
+    """An S3 bucket that gets a copy of every backup."""
+
+    KEY = "backup_remote"
+
+    endpoint: str  # with https://
+    bucket: str
+    folder: str
+    region: str
+    access_key: str
+    secret_key: str = field(repr=False)  # encrypted
+    keep: int = 30
+
+
+@dataclass(slots=True, frozen=True)
 class BackupItem:
     path: str
     label: str
@@ -87,3 +102,12 @@ class BackupList(SettingsDocument):
 
     def find(self, name: str) -> Backup | None:
         return next((backup for backup in self.items if backup.name == name), None)
+
+
+@dataclass(slots=True, frozen=True)
+class RemoteBackupList(SettingsDocument):
+    """What was in the bucket after the last copy."""
+
+    KEY = "remote_backups"
+
+    items: list[Backup] = field(default_factory=list)

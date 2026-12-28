@@ -260,9 +260,26 @@ export interface BackupItem {
   size: number
 }
 
+export interface Backup {
+  name: string
+  created_at: string
+  items: BackupItem[]
+}
+
+export interface RemoteBackups {
+  endpoint: string
+  bucket: string
+  folder: string
+  region: string
+  access_key: string
+  keep: number
+}
+
 export interface BackupStatus {
   settings: { hour: number | null, keep: number }
-  backups: { name: string, created_at: string, items: BackupItem[] }[]
+  backups: Backup[]
+  remote: RemoteBackups | null
+  remote_backups: Backup[]
   running: boolean
 }
 

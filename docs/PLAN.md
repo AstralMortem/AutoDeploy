@@ -39,6 +39,12 @@ no destructive cleanup without a dependency check.
 | 19 Dashboards and alerts in `autodeploy.yaml` | `phase/19-monitoring-in-yaml` | done (not yet tried against real GitHub) |
 | 20 API tokens and MCP server | `phase/20-api-tokens-mcp` | done (tried with Claude Code against the production image; not on a server or behind HTTPS) |
 | 21 Import and export: Grafana, Prometheus rules, Docker Compose | `phase/21-import-export` | done |
+| 22 Backups copied to an S3 bucket | `phase/22-s3-backups` | done (tried against a real S3 server, not against AWS or another provider) |
+| 23 Scheduled jobs | `phase/23-scheduled-jobs` | planned |
+| 24 MySQL and MongoDB | `phase/24-more-databases` | planned |
+| 25 Copy the data of a database from another server | `phase/25-copy-data` | planned |
+| 26 Predefined applications from official images | `phase/26-catalog` | planned |
+| 27 Permissions for each project | `phase/27-permissions` | planned |
 
 ## What changed from the original plan, and why
 
@@ -70,9 +76,8 @@ Simplified:
 | Pinia, TanStack Query | Nuxt built-ins (`useState`, `useFetch`) | nothing left for them to do |
 | Remote-server abstraction | one `DockerEngine` class | the class is the seam; no second implementation yet |
 
-Deferred (phase 10): compose apps, buildpacks, scheduled jobs, remote servers, S3 backup targets,
-extra database providers, alerts by e-mail,
-Cloudflare Tunnel.
+Deferred (phase 10): compose apps, buildpacks, alerts by e-mail, Cloudflare Tunnel. Never: several servers. This is for
+one server with many applications, such as a development server.
 
 ## Phases
 
@@ -128,6 +133,19 @@ could not translate. What they produce goes through the same endpoints and check
 5. Tests, also with the Grafana files of the old observability repository, and [migration.md](migration.md).
 
 Not in this phase: formats of one platform only (Heroku, Render, Railway), Kubernetes, and copying the data of databases.
+
+### Phases 22 to 27
+
+22. **Backups to S3**: after each backup a job copies what the bucket lacks. The manifest goes last, so an interrupted copy
+    does not count. Own retention; a marker keeps two servers out of the same folder. A copy can be fetched and restored.
+23. **Scheduled jobs**: a command of an application on a cron schedule, in a new container of the deployed image with the
+    same variables, volumes and network. History with output, an alert when it fails, also in `autodeploy.yaml`.
+24. **MySQL and MongoDB**: two more providers, each its own Compose profile, because they need a lot of memory. Part of
+    backups and restores, `autodeploy.yaml` and the Compose converter.
+25. **Copy data**: the address of a database elsewhere fills a Postgres, MySQL or MongoDB resource.
+26. **Catalog**: applications such as Grafana or pgAdmin from official images, with their volumes, secrets and
+    databases, created and deployed in one step.
+27. **Permissions**: members see only projects they were added to, as a viewer or an editor. Administrators see all.
 
 ## Acceptance scenario
 

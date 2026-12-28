@@ -45,14 +45,14 @@ def _volume_command(volume: str, script: str, mode: str = "ro") -> tuple[str, ..
     return ("docker", "run", *options, HELPER_IMAGE, "-c", script)
 
 
-def _checksum(path: Path) -> str:
+def checksum(path: Path) -> str:
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def _describe(work: Path, labels: dict[str, str]) -> list[BackupItem]:
     return [
-        BackupItem(path=path, label=label, size=(work / path).stat().st_size, sha256=_checksum(work / path))
+        BackupItem(path=path, label=label, size=(work / path).stat().st_size, sha256=checksum(work / path))
         for path, label in labels.items()
     ]
 
@@ -139,7 +139,7 @@ class DiskBackupStore(IBackupStore):
         shutil.rmtree(self._root / backup.name)
 
     async def is_intact(self, backup: Backup, item: BackupItem) -> bool:
-        return await asyncio.to_thread(_checksum, self._root / backup.name / item.path) == item.sha256
+        return await asyncio.to_thread(checksum, self._root / backup.name / item.path) == item.sha256
 
     async def restore_database(self, backup: Backup, item: BackupItem, database: str) -> None:
         new = f"{database}_new"

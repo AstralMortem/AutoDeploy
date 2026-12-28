@@ -1,6 +1,7 @@
 import datetime as dt
 import subprocess
 from dataclasses import replace
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -10,15 +11,20 @@ import asyncpg
 import httpx
 import pytest
 from cryptography import x509
+from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from minio import Minio
 from sqlalchemy import select
 
 from autodeploy.operations.cli import after_restore
+from autodeploy.operations.core.application.exceptions import RemoteRefused
 from autodeploy.operations.core.application.handlers import backups as backup_handlers
+from autodeploy.operations.core.domain.settings import Backup, BackupItem, RemoteBackupSettings
 from autodeploy.operations.infrastructure import backups
 from autodeploy.operations.infrastructure.certificates import certificate_problem
 from autodeploy.operations.infrastructure.orm import EventORM
+from autodeploy.operations.infrastructure.remote_backups import open_remote
 from autodeploy.operations.presentation import jobs as operations
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.projects.infrastructure.orm import ApplicationORM
@@ -28,6 +34,7 @@ from autodeploy.resources.infrastructure.providers import get_providers
 from autodeploy.runtime.infrastructure.server import HostMonitor
 from autodeploy.shared.core.domain import clock
 from autodeploy.shared.infrastructure.config import get_config
+from autodeploy.shared.infrastructure.crypto import get_cipher
 from autodeploy.shared.infrastructure.db.session import session_scope
 from autodeploy.shared.infrastructure.db.settings import SASettingsStore
 from autodeploy.shared.infrastructure.jobs import JobORM, SAJobQueue
@@ -276,3 +283,92 @@ async def test_after_restore_drops_open_work(client: httpx.AsyncClient) -> None:
         assert (await session.scalars(select(EventORM.id))).all() == []
     found = (await client.get(f"/api/v1/deployments/{deployment['id']}")).json()
     assert (found["status"], found["error"]) == ("failed", "Interrupted by a restore")
+
+
+@pytest.fixture
+def bucket() -> str:
+    name = f"test-{uuid4().hex}"
+    Minio("127.0.0.1:57070", "test", "test-secret", secure=False, region="us-east-1").make_bucket(name)
+    return name
+
+
+async def test_backups_are_copied_to_a_bucket(
+    client: httpx.AsyncClient, home: Path, bucket: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def collect(self: backups.DiskBackupStore, work: Path, contents: object) -> dict[str, str]:
+        (work / "databases").mkdir()
+        (work / "databases" / "r_1.dump").write_text("dump")
+        (work / "platform.env").write_text("SECRET_KEY=the-key")
+        return {"databases/r_1.dump": "Database", "platform.env": "Settings"}
+
+    times = iter(clock.now() + dt.timedelta(minutes=n) for n in range(9))
+    monkeypatch.setattr(backups.DiskBackupStore, "_collect", collect)
+    monkeypatch.setattr(backups, "clock", SimpleNamespace(now=lambda: next(times)))
+
+    async def back_up() -> dict[str, Any]:
+        await client.post("/api/v1/backups")
+        await drain()
+        return await status(client)
+
+    await client.put("/api/v1/backups/settings", json={"hour": None, "keep": 1})
+    await back_up()
+    url = "/api/v1/backups/remote"
+    remote = {"endpoint": "http://127.0.0.1:57070", "bucket": bucket, "folder": "a/b", "access_key": "test"}
+    remote |= {"keep": 2}
+    for wrong in ({"secret_key": "nope"}, {}, {"secret_key": "test-secret", "bucket": "missing-bucket"}):
+        assert (await client.put(url, json={**remote, **wrong})).status_code == 502
+    saved = await client.put(url, json={**remote, "secret_key": "test-secret"})
+    assert saved.status_code == 204, saved.text
+    await drain()
+    found = await status(client)
+    first = found["remote_backups"][0]
+    assert [first] == found["backups"]  # what was there before connecting is copied too
+    assert "test-secret" not in str(found) and found["remote"]["bucket"] == bucket
+
+    await back_up()
+    found = await back_up()
+    assert (len(found["backups"]), len(found["remote_backups"])) == (1, 2)
+    assert first not in found["remote_backups"]
+    storage = Minio("127.0.0.1:57070", "test", "test-secret", secure=False, region="us-east-1")
+    names = [str(item.object_name) for item in storage.list_objects(bucket, recursive=True)]
+    assert len(names) == 1 + 2 * 4 and not any(first["name"] in name for name in names)
+
+    # An older one comes back, complete and private.
+    old = found["remote_backups"][1]["name"]
+    assert (await client.post(f"{url}/20200101-000000/fetch")).status_code == 404
+    assert (await client.post(f"{url}/{old}/fetch")).status_code == 202
+    await drain()
+    assert old in [item["name"] for item in (await status(client))["backups"]]
+    directory = home / "backups" / old
+    subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=directory, check=True, capture_output=True)
+    assert (directory / "platform.env").stat().st_mode & 0o777 == 0o600
+
+    # Without its manifest a copy does not count, and is made again.
+    storage.remove_object(bucket, f"a/b/{old}/manifest.json")
+    await client.put(url, json={**remote, "keep": 3})  # the same server: the key is kept
+    await drain()
+    assert old in [item["name"] for item in (await status(client))["remote_backups"]]
+
+    # The key is not sent anywhere else, and nobody writes into the folder of another server.
+    moved = {**remote, "endpoint": "http://127.0.0.1:1"}
+    assert "secret key" in (await client.put(url, json=moved)).text
+    other = Fernet(Fernet.generate_key()).encrypt(b"autodeploy")
+    storage.put_object(bucket, "a/b/autodeploy-server", BytesIO(other), len(other))
+    refused = await client.put(url, json=remote)
+    assert refused.status_code == 502 and "another server" in refused.text
+    await back_up()
+    (alert,) = (await client.get("/api/v1/events", params={"open_only": True})).json()
+    assert "bucket failed" in alert["title"]
+    assert (await client.delete(url)).status_code == 204
+    assert (await client.get("/api/v1/events", params={"open_only": True})).json() == []
+    assert (await status(client))["remote"] is None
+
+
+async def test_fetch_stays_inside_the_backup(bucket: str, home: Path) -> None:
+    settings = RemoteBackupSettings(
+        endpoint="http://127.0.0.1:57070", bucket=bucket, folder="x", region="us-east-1",
+        access_key="test", secret_key=get_cipher().encrypt("test-secret"),
+    )  # fmt: skip
+    item = BackupItem(path="../../evil", label="", size=1, sha256="")
+    with pytest.raises(RemoteRefused, match="not a file"):
+        await open_remote(settings).fetch(Backup("20260101-000000", clock.now(), [item]))

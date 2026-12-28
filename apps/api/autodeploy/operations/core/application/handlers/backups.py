@@ -2,23 +2,42 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from autodeploy.operations.core.application.commands import (
+    CopyBackupsCommand,
+    DisconnectRemoteBackupsCommand,
+    FetchBackupCommand,
+    RequestFetchBackupCommand,
     RequestRestoreCommand,
     RestoreBackupCommand,
     RunBackupCommand,
     SaveBackupSettingsCommand,
+    SaveRemoteBackupsCommand,
     ScheduleBackupCommand,
     StartBackupCommand,
 )
-from autodeploy.operations.core.application.exceptions import BackupNotFound, NotRestorable, RestoreFailed
+from autodeploy.operations.core.application.exceptions import (
+    BackupNotFound,
+    NotRestorable,
+    RemoteRefused,
+    RestoreFailed,
+)
 from autodeploy.operations.core.application.ports import (
     BackupContents,
     IBackupStore,
     IOperationsUnitOfWork,
+    IRemoteBackups,
+    OpenRemoteBackups,
 )
 from autodeploy.operations.core.application.queries import BackupStatusDTO, GetBackupStatusQuery
 from autodeploy.operations.core.application.services import emit, set_alert
 from autodeploy.operations.core.domain.enums import EventLevel
-from autodeploy.operations.core.domain.settings import Backup, BackupItem, BackupList, BackupSettings
+from autodeploy.operations.core.domain.settings import (
+    Backup,
+    BackupItem,
+    BackupList,
+    BackupSettings,
+    RemoteBackupList,
+    RemoteBackupSettings,
+)
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.resources.core.application.ports import Providers
 from autodeploy.resources.core.domain.enums import ResourceKind
@@ -30,6 +49,9 @@ from autodeploy.shared.core.domain import clock
 ALERT = "backup"  # also the key that keeps backup jobs from running at the same time
 FAILED = "Backup failed"
 LINK = "/settings"
+REMOTE_ALERT = "backup-remote"
+COPY_FAILED = "Copying backups to the bucket failed"
+JOBS = ("backup.run", "backup.restore", "backup.copy", "backup.fetch")
 
 
 class GetBackupStatusQueryHandler(QueryHandler[GetBackupStatusQuery, BackupStatusDTO]):
@@ -41,7 +63,9 @@ class GetBackupStatusQueryHandler(QueryHandler[GetBackupStatusQuery, BackupStatu
             return BackupStatusDTO(
                 settings=await self._uow.settings.get(BackupSettings) or BackupSettings(),
                 backups=(await self._uow.settings.get(BackupList) or BackupList()).items,
-                running=await self._uow.jobs.has_open("backup.run", "backup.restore"),
+                remote=await self._uow.settings.get(RemoteBackupSettings),
+                remote_backups=(await self._uow.settings.get(RemoteBackupList) or RemoteBackupList()).items,
+                running=await self._uow.jobs.has_open(*JOBS),
             )
 
 
@@ -114,6 +138,10 @@ class RunBackupCommandHandler(CommandHandler[RunBackupCommand, str]):
         for old in (await self._store.list_all())[settings.keep :]:
             await self._store.remove(old)
         await _publish(self._uow, self._store)
+        async with self._uow:
+            if await self._uow.settings.get(RemoteBackupSettings):
+                await self._uow.jobs.enqueue("backup.copy", key=ALERT, max_attempts=4)
+                await self._uow.commit()
         return backup.name
 
     async def _contents(self) -> BackupContents:
@@ -133,6 +161,136 @@ class RunBackupCommandHandler(CommandHandler[RunBackupCommand, str]):
                 if volume in existing  # otherwise it was never deployed
             },
         )
+
+
+class SaveRemoteBackupsCommandHandler(CommandHandler[SaveRemoteBackupsCommand, None]):
+    def __init__(self, uow: IOperationsUnitOfWork, open_remote: OpenRemoteBackups, cipher: ICipher) -> None:
+        self._uow = uow
+        self._open = open_remote
+        self._cipher = cipher
+
+    async def handle(self, cmd: SaveRemoteBackupsCommand) -> None:
+        async with self._uow:
+            old = await self._uow.settings.get(RemoteBackupSettings)
+        # The stored key is only for where it was entered, or anyone could have it sent to a server of theirs.
+        if cmd.secret_key:
+            secret = self._cipher.encrypt(cmd.secret_key)
+        elif old and (old.endpoint, old.access_key) == (cmd.endpoint, cmd.access_key):
+            secret = old.secret_key
+        else:
+            raise RemoteRefused("Enter the secret key")
+        settings = RemoteBackupSettings(
+            endpoint=cmd.endpoint,
+            bucket=cmd.bucket,
+            folder=cmd.folder,
+            region=cmd.region,
+            access_key=cmd.access_key,
+            secret_key=secret,
+            keep=cmd.keep,
+        )
+        remote = self._open(settings)
+        await remote.check()
+        found = await remote.list_all()
+        async with self._uow:
+            await self._uow.settings.put(settings)
+            await self._uow.settings.put(RemoteBackupList(items=found))
+            await self._uow.jobs.enqueue("backup.copy", key=ALERT, max_attempts=4)
+            await self._uow.commit()
+
+
+class DisconnectRemoteBackupsCommandHandler(CommandHandler[DisconnectRemoteBackupsCommand, None]):
+    """The copies stay in the bucket."""
+
+    def __init__(self, uow: IOperationsUnitOfWork) -> None:
+        self._uow = uow
+
+    async def handle(self, cmd: DisconnectRemoteBackupsCommand) -> None:
+        async with self._uow:
+            await self._uow.settings.delete(RemoteBackupSettings)
+            await self._uow.settings.delete(RemoteBackupList)
+            await set_alert(self._uow, REMOTE_ALERT, None, COPY_FAILED, LINK)
+            await self._uow.commit()
+
+
+class RequestFetchBackupCommandHandler(CommandHandler[RequestFetchBackupCommand, None]):
+    def __init__(self, uow: IOperationsUnitOfWork) -> None:
+        self._uow = uow
+
+    async def handle(self, cmd: RequestFetchBackupCommand) -> None:
+        async with self._uow:
+            known = await self._uow.settings.get(RemoteBackupList) or RemoteBackupList()
+            if BackupList(known.items).find(cmd.name) is None:
+                raise BackupNotFound("This backup is not in the bucket")
+            await self._uow.jobs.enqueue("backup.fetch", {"name": cmd.name}, key=ALERT)
+            await self._uow.commit()
+
+
+class CopyBackupsCommandHandler(CommandHandler[CopyBackupsCommand, None]):
+    """Worker only. Uploads every backup the bucket does not have yet, so a missed one is made up for."""
+
+    def __init__(
+        self, uow: IOperationsUnitOfWork, store: IBackupStore, open_remote: OpenRemoteBackups
+    ) -> None:
+        self._uow = uow
+        self._store = store
+        self._open = open_remote
+
+    async def handle(self, cmd: CopyBackupsCommand) -> None:
+        async with self._uow:
+            settings = await self._uow.settings.get(RemoteBackupSettings)
+        if settings is None:
+            return
+        try:
+            found = await self._copy(self._open(settings), settings.keep)
+        except Exception as error:
+            async with self._uow:
+                await set_alert(self._uow, REMOTE_ALERT, str(error), COPY_FAILED, LINK)
+                await self._uow.commit()
+            raise
+        async with self._uow:
+            await set_alert(self._uow, REMOTE_ALERT, None, COPY_FAILED, LINK)
+            if await self._uow.settings.get(RemoteBackupSettings):  # else disconnected meanwhile
+                await self._uow.settings.put(RemoteBackupList(items=found))
+            await self._uow.commit()
+
+    async def _copy(self, remote: IRemoteBackups, keep: int) -> list[Backup]:
+        await remote.check()
+        there = {backup.name for backup in await remote.list_all()}
+        for backup in (await self._store.list_all())[:keep]:
+            if backup.name not in there:
+                await remote.upload(backup)
+        await remote.prune(keep)
+        return await remote.list_all()
+
+
+class FetchBackupCommandHandler(CommandHandler[FetchBackupCommand, None]):
+    """Worker only. Restoring it is the same as for any other backup then."""
+
+    def __init__(
+        self, uow: IOperationsUnitOfWork, store: IBackupStore, open_remote: OpenRemoteBackups
+    ) -> None:
+        self._uow = uow
+        self._store = store
+        self._open = open_remote
+
+    async def handle(self, cmd: FetchBackupCommand) -> None:
+        try:
+            async with self._uow:
+                settings = await self._uow.settings.get(RemoteBackupSettings)
+            if settings is None:
+                raise RemoteRefused("The bucket was disconnected")
+            remote = self._open(settings)
+            backup = BackupList(await remote.list_all()).find(cmd.name)
+            if backup is None:
+                raise BackupNotFound("This backup is not in the bucket any more")
+            if BackupList(await self._store.list_all()).find(cmd.name) is None:
+                await remote.fetch(backup)
+        except Exception as error:
+            async with self._uow:
+                await emit(self._uow, EventLevel.ERROR, f"Could not fetch {cmd.name}", str(error), LINK)
+                await self._uow.commit()
+            raise
+        await _publish(self._uow, self._store)
 
 
 class RestoreBackupCommandHandler(CommandHandler[RestoreBackupCommand, None]):
