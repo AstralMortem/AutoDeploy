@@ -87,7 +87,8 @@ def job_spec(
     """Like the application itself, but it runs once and nobody can find it by the application's name."""
     spec = container_spec(deployment, image, variables, observability=observability)
     del spec["NetworkingConfig"]
-    del spec["Labels"][APP_LABEL]
+    # Not just left out: it would come back from the image, where builds put it too.
+    spec["Labels"][APP_LABEL] = ""
     spec["Labels"][JOB_LABEL] = str(deployment.application.id)
     spec["HostConfig"]["RestartPolicy"] = {"Name": "no"}
     spec["Entrypoint"] = ["sh", "-c", command]

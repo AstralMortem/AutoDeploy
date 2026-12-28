@@ -1,5 +1,6 @@
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from autodeploy.operations.core.application.commands import (
     CopyBackupsCommand,
@@ -41,6 +42,7 @@ from autodeploy.operations.core.domain.settings import (
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.resources.core.application.ports import Providers
 from autodeploy.resources.core.domain.enums import ResourceKind
+from autodeploy.runtime.core.application.pause import job_starts
 from autodeploy.runtime.core.application.ports import IContainerEngine
 from autodeploy.shared.core.application.handlers import CommandHandler, QueryHandler
 from autodeploy.shared.core.application.ports.cipher import ICipher
@@ -114,6 +116,11 @@ async def _publish(uow: IOperationsUnitOfWork, store: IBackupStore) -> None:
         await uow.commit()
 
 
+# No backup while a database or volume is being replaced. The key of the queue is not enough: copying from
+# another server can take hours, and only its last step needs this.
+content_lock = asyncio.Lock()
+
+
 class RunBackupCommandHandler(CommandHandler[RunBackupCommand, str]):
     """Worker only. Returns the name of the backup."""
 
@@ -124,7 +131,8 @@ class RunBackupCommandHandler(CommandHandler[RunBackupCommand, str]):
 
     async def handle(self, cmd: RunBackupCommand) -> str:
         try:
-            backup = await self._store.create(await self._contents())
+            async with content_lock:
+                backup = await self._store.create(await self._contents())
         except Exception as error:
             async with self._uow:
                 await set_alert(self._uow, ALERT, str(error), FAILED, LINK)
@@ -297,20 +305,26 @@ class FetchBackupCommandHandler(CommandHandler[FetchBackupCommand, None]):
 
 @asynccontextmanager
 async def paused(engine: IContainerEngine, application_ids: set[ApplicationID]) -> AsyncIterator[None]:
-    """Stop the running containers of these applications for a while."""
-    running = [
-        container.id
-        for application_id in application_ids
-        for container in await engine.application_containers(application_id)
-        if container.is_running
-    ]
-    try:
-        for container in running:
-            await engine.stop(container)
-        yield
-    finally:
-        for container in running:
-            await engine.start(container)
+    """Stop the running containers of these applications for a while. Their jobs end, and new ones wait."""
+    async with AsyncExitStack() as stack:
+        for application_id in sorted(application_ids, key=str):
+            await stack.enter_async_context(job_starts[application_id])
+        running = [
+            container.id
+            for application_id in application_ids
+            for container in await engine.application_containers(application_id)
+            if container.is_running
+        ]
+        jobs = [
+            job for application_id in application_ids for job in await engine.job_containers(application_id)
+        ]
+        try:
+            for container in [*running, *jobs]:
+                await engine.stop(container)
+            yield
+        finally:
+            for container in running:
+                await engine.start(container)
 
 
 class RestoreBackupCommandHandler(CommandHandler[RestoreBackupCommand, None]):
@@ -338,10 +352,11 @@ class RestoreBackupCommandHandler(CommandHandler[RestoreBackupCommand, None]):
         try:
             if not await self._store.is_intact(backup, item):
                 raise RestoreFailed(f"{item.path} is damaged: its checksum does not match")
-            if item.is_database:
-                await self._restore_database(backup, item)
-            else:
-                await self._restore_volume(backup, item)
+            async with content_lock:
+                if item.is_database:
+                    await self._restore_database(backup, item)
+                else:
+                    await self._restore_volume(backup, item)
         except Exception as error:
             await self._emit(EventLevel.ERROR, f"Restore failed: {item.label}", str(error))
             raise

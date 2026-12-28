@@ -17,4 +17,7 @@ rm -f "$(sed -n 's/.*Everything it printed: //p' <<< "$output")"
 [[ $(run 'echo "$ASSUME_YES,$*"' down --yes --volumes) == 1,down\ --volumes ]] || fail "--yes among other arguments"
 [[ $(run 'took 9; echo; took 75') == $'9s\n1m 15s' ]] || fail "durations"
 if output=$(setsid bash -c '. ./lib.sh; confirm Sure? YES; echo went on' 2>&1 < /dev/null); then fail "a question without a terminal: $output"; fi
+for profile in $(grep -oP '^ +profiles: \[\K[a-z]+' ../docker-compose.yml | sort -u); do
+  grep -q -- "--profile $profile" uninstall.sh || fail "uninstall.sh leaves the profile $profile behind"
+done
 echo "scripts OK"

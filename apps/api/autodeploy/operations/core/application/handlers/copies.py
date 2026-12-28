@@ -1,16 +1,18 @@
 """Filling a database with the content of one on another server."""
 
+import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 
 from autodeploy.operations.core.application.commands import CopyDatabaseCommand, RequestCopyCommand
-from autodeploy.operations.core.application.handlers.backups import ALERT, paused
+from autodeploy.operations.core.application.handlers.backups import content_lock, paused
 from autodeploy.operations.core.application.ports import IOperationsUnitOfWork
 from autodeploy.operations.core.application.services import emit
 from autodeploy.operations.core.domain.enums import EventLevel
-from autodeploy.resources.core.application.exceptions import ResourceNotFound
+from autodeploy.resources.core.application.exceptions import OldContentKept, ResourceNotFound
 from autodeploy.resources.core.application.ports import Databases
+from autodeploy.resources.core.application.services import old_content
 from autodeploy.resources.core.domain.entities import Resource
 from autodeploy.resources.core.domain.enums import ResourceStatus
 from autodeploy.resources.core.domain.exceptions import ResourceBusy
@@ -40,7 +42,7 @@ class RequestCopyCommandHandler(CommandHandler[RequestCopyCommand, None]):
             resource = await _ready(self._uow, cmd.resource_id)
             url = source_url(resource.kind, cmd.url)
             payload = {"resource_id": str(resource.id), "url": self._cipher.encrypt(url)}
-            await self._uow.jobs.enqueue("database.copy", payload, key=ALERT)  # not during a backup
+            await self._uow.jobs.enqueue("database.copy", payload, key="copy")  # one at a time
             await self._uow.commit()
 
 
@@ -65,28 +67,38 @@ class CopyDatabaseCommandHandler(CommandHandler[CopyDatabaseCommand, None]):
         async with self._uow:
             resource = await _ready(self._uow, cmd.resource_id)
         link = f"/projects/{resource.environment.project.id}"
+        loaded = asyncio.Event()
         try:
-            await self._copy(resource, cmd.url)
+            await self._copy(resource, cmd.url, loaded)
         except Exception as error:
             message = str(error)
             for secret in (cmd.url, urlsplit(cmd.url).password, unquote(urlsplit(cmd.url).password or "")):
                 message = message.replace(secret, "***") if secret else message
-            title = f"Copying into {resource.name} failed. Its data is as before"
+            if loaded.is_set():
+                title = f"Data copied into {resource.name}, but its applications may need a restart"
+            elif isinstance(error, OldContentKept):
+                title = f"Copying into {resource.name} failed. Its data may be incomplete"
+            else:
+                title = f"Copying into {resource.name} failed. Its data is as before"
             await self._emit(EventLevel.ERROR, title, message, link)
             return
         await self._emit(EventLevel.INFO, f"Data copied into {resource.name}", "", link)
 
-    async def _copy(self, resource: Resource, url: str) -> None:
+    async def _copy(self, resource: Resource, url: str, loaded: asyncio.Event) -> None:
         database, name = self._databases[resource.kind], resource.identifier
         # Not in /tmp: a dump can be larger than the memory.
-        with TemporaryDirectory(prefix="copy-", dir=self._home) as directory:
+        with (
+            old_content(self._home, resource.kind, name) as old,
+            TemporaryDirectory(prefix="copy-", dir=self._home) as directory,
+        ):
             file = Path(directory) / "dump"
             await database.fetch(url, file)
             async with self._uow:  # it may have changed, for that can take long
                 resource = await _ready(self._uow, resource.id)
             password = self._cipher.decrypt(resource.password)
-            async with paused(self._engine, {user.id for user in resource.users}):
-                await database.load(name, password, file)
+            async with content_lock, paused(self._engine, {user.id for user in resource.users}):
+                await database.load(name, password, file, old)
+                loaded.set()
                 await database.provision(name, password)  # access rights of the new database
 
     async def _emit(self, level: EventLevel, title: str, message: str, link: str) -> None:

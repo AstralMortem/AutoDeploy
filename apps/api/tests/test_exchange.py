@@ -13,7 +13,7 @@ from autodeploy.observability.core.application.exceptions import InvalidImport
 from autodeploy.observability.core.application.queries import DashboardResultDTO
 from autodeploy.observability.infrastructure.built_in import built_in_dashboards
 from autodeploy.observability.infrastructure.panels import fill
-from autodeploy.observability.presentation.exchange import MonitoringImport, export_dashboard
+from autodeploy.observability.presentation.exchange import MonitoringImport, export_dashboard, read
 from autodeploy.resources.presentation.providers import get_providers
 from tests.conftest import ADMIN
 from tests.helpers import make_app
@@ -371,3 +371,14 @@ async def test_members_can_convert_but_not_save(client: httpx.AsyncClient) -> No
     assert (
         await client.post("/api/v1/dashboards", json=converted.json()["dashboards"][0])
     ).status_code == 403
+
+
+@pytest.mark.parametrize("url", ["/api/v1/monitoring/convert", "/api/v1/github/convert/compose"])
+async def test_aliases_cannot_fill_the_memory(client: httpx.AsyncClient, url: str) -> None:
+    lines = ["dashboards: 1", "services: {}", "a0: &a0 [x, x, x, x, x, x, x, x, x]"]
+    lines += [f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 9)}]" for i in range(1, 10)]
+    response = await client.post(url, json={"content": "\n".join(lines)})
+    assert response.status_code == 400 and "aliases" in response.text, response.text
+    with pytest.raises(InvalidImport):
+        read("a: &a [*a]")
+    assert read("a: &a {b: c}\nd: *a") == {"a": {"b": "c"}, "d": {"b": "c"}}

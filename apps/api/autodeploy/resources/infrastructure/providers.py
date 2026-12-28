@@ -1,7 +1,8 @@
 """One class per shared service. Every method is idempotent: jobs may run twice."""
 
 import asyncio
-from functools import lru_cache
+from collections.abc import Awaitable, Callable
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -17,6 +18,31 @@ from autodeploy.shared.core.application.exceptions import UpstreamFailed
 from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.infrastructure.process import dump_postgres, run
 
+COPY_SECONDS = 6 * 3600  # a server that stops answering would keep the copy waiting forever
+
+
+async def _swap(
+    old: Path,
+    keep: Callable[[Path], Awaitable[None]],
+    fill: Callable[[], Awaitable[None]],
+    put_back: Callable[[Path], Awaitable[None]],
+) -> None:
+    """Fill a database that has to be emptied for it. `old` stays only when putting it back failed."""
+    if not old.exists():  # otherwise an earlier try was interrupted, and the database is not the old one
+        part = old.with_name(f"{old.name}.part")
+        try:
+            await keep(part)
+            part.rename(old)
+        finally:
+            part.unlink(missing_ok=True)
+    try:
+        await fill()
+    except Exception:
+        await put_back(old)
+        old.unlink()
+        raise
+    old.unlink()
+
 
 async def _outside(image: str, script: str, env: dict[str, str], target: Path) -> None:
     """Run a tool where the internet can be reached: the shared services have no way out."""
@@ -25,10 +51,16 @@ async def _outside(image: str, script: str, env: dict[str, str], target: Path) -
     names = [part for variable in env for part in ("-e", variable)]  # the values stay out of the arguments
     with target.open("wb") as file:
         try:
-            await run("docker", "run", "--rm", *options, *names, image, "-c", script, stdout=file, env=env)
-        except asyncio.CancelledError:
-            await run("docker", "rm", "-f", name)
-            raise
+            async with asyncio.timeout(COPY_SECONDS):
+                try:
+                    await run(
+                        "docker", "run", "--rm", *options, *names, image, "-c", script, stdout=file, env=env
+                    )
+                except asyncio.CancelledError:
+                    await asyncio.shield(run("docker", "rm", "-f", name))
+                    raise
+        except TimeoutError:
+            raise UpstreamFailed("The other server did not finish in time") from None
 
 
 class Postgres(IDatabase):
@@ -87,14 +119,14 @@ class Postgres(IDatabase):
     async def dump(self, name: str, target: Path) -> None:
         await dump_postgres(self.container, "postgres", name, target)
 
-    async def restore(self, name: str, source: Path) -> None:
+    async def restore(self, name: str, source: Path, old: Path) -> None:
         await self._replace(name, source, "-U", "postgres")
 
     async def fetch(self, url: str, target: Path) -> None:
         env = {"SOURCE": url, "PGCONNECT_TIMEOUT": "15"}
         await _outside("postgres:18-alpine", 'pg_dump -Fc -d "$SOURCE"', env, target)
 
-    async def load(self, name: str, password: str, source: Path) -> None:
+    async def load(self, name: str, password: str, source: Path, old: Path) -> None:
         # Inside the container nobody needs a password.
         options = ("--no-owner", "--no-acl", "--no-publications", "--no-subscriptions")
         await self._replace(name, source, "-U", name, *options)
@@ -120,6 +152,8 @@ class Postgres(IDatabase):
         )
 
 
+# Without the binary mode, a line of the dump such as `system rm -rf /` is a command for a shell.
+_MYSQL_LOAD = "mysql --binary-mode -uroot"
 _MYSQL_DUMP = "--single-transaction --routines --triggers --no-tablespaces --set-gtid-purged=OFF"
 # Outside the rows: whoever defined a view or trigger there does not exist here, and MySQL lacks
 # the default collation and one mode of MariaDB.
@@ -181,8 +215,8 @@ class MySQL(IDatabase):
         with target.open("rb") as file:
             await self._shell("gzip -dc | tail -n 1 | grep -q '^-- Dump completed'", stdin=file)
 
-    async def restore(self, name: str, source: Path) -> None:
-        await self._replace(name, source, "mysql -uroot")
+    async def restore(self, name: str, source: Path, old: Path) -> None:
+        await self._replace(name, source, old, _MYSQL_LOAD)
 
     async def fetch(self, url: str, target: Path) -> None:
         parts = urlsplit(url)
@@ -200,20 +234,31 @@ class MySQL(IDatabase):
         """
         await _outside("mysql:8.4", script, env, target)
 
-    async def load(self, name: str, password: str, source: Path) -> None:
-        await self._replace(name, source, f"MYSQL_PWD='{password}' mysql -u{name}")
+    async def load(self, name: str, password: str, source: Path, old: Path) -> None:
+        client = f"env -u MYSQL_ROOT_PASSWORD MYSQL_PWD='{password}' mysql --binary-mode -u{name}"
+        await self._replace(name, source, old, client)
 
-    async def _replace(self, name: str, source: Path, client: str) -> None:
+    async def _fill(self, database: str, source: Path, client: str) -> None:
+        await self._sql(f"DROP DATABASE IF EXISTS {database}; CREATE DATABASE {database};")
+        with source.open("rb") as file:
+            await self._shell(f"gzip -dc | {client} {database}", stdin=file)
+
+    async def _replace(self, name: str, source: Path, old: Path, client: str) -> None:
         # A MySQL database cannot be renamed. So load it twice: first to prove that it works.
         trial = f"{name}_new"
         await self._sql(f"GRANT ALL PRIVILEGES ON {trial}.* TO '{name}'@'%';")
         try:
-            for database in (trial, name):
-                await self._sql(f"DROP DATABASE IF EXISTS {database}; CREATE DATABASE {database};")
-                with source.open("rb") as file:
-                    await self._shell(f"gzip -dc | {client} {database}", stdin=file)
+            await self._fill(trial, source, client)
         finally:
-            await self._sql(f"DROP DATABASE {trial}; REVOKE ALL PRIVILEGES ON {trial}.* FROM '{name}'@'%';")
+            await self._sql(
+                f"DROP DATABASE IF EXISTS {trial}; REVOKE ALL PRIVILEGES ON {trial}.* FROM '{name}'@'%';"
+            )
+        await _swap(
+            old,
+            partial(self.dump, name),
+            lambda: self._fill(name, source, client),
+            lambda file: self._fill(name, file, _MYSQL_LOAD),
+        )
 
 
 class MongoDB(IDatabase):
@@ -282,27 +327,32 @@ class MongoDB(IDatabase):
         with target.open("rb") as file:
             await self._shell("gzip -t", stdin=file)
 
-    async def restore(self, name: str, source: Path) -> None:
+    async def _fill(self, database: str, source: Path) -> None:
+        await self._js(f"db.getSiblingDB('{database}').dropDatabase()")
+        with source.open("rb") as file:
+            await self._tool(
+                "gzip -dc | mongorestore LOGIN --archive --stopOnError "
+                f"--nsFrom '$any$.$collection$' --nsTo '{database}.$collection$'",
+                stdin=file,
+            )
+
+    async def restore(self, name: str, source: Path, old: Path) -> None:
         # A database cannot be renamed. So load it twice: first to prove that it works.
         trial = f"{name}_new"
         try:
-            for database in (trial, name):
-                await self._js(f"db.getSiblingDB('{database}').dropDatabase()")
-                with source.open("rb") as file:
-                    await self._tool(
-                        "gzip -dc | mongorestore LOGIN --archive --stopOnError "
-                        f"--nsFrom '$any$.$collection$' --nsTo '{database}.$collection$'",
-                        stdin=file,
-                    )
+            await self._fill(trial, source)
         finally:
             await self._js(f"db.getSiblingDB('{trial}').dropDatabase()")
+        await _swap(
+            old, partial(self.dump, name), lambda: self._fill(name, source), partial(self._fill, name)
+        )
 
     async def fetch(self, url: str, target: Path) -> None:
         script = 'mongodump --quiet --uri "$SOURCE" --archive=/tmp/dump && gzip -c /tmp/dump'
         await _outside("mongo:8", script, {"SOURCE": url}, target)
 
-    async def load(self, name: str, password: str, source: Path) -> None:
-        await self.restore(name, source)  # its dumps hold documents, not commands
+    async def load(self, name: str, password: str, source: Path, old: Path) -> None:
+        await self.restore(name, source, old)  # its dumps hold documents, not commands
 
 
 class RedisProvider(IServiceProvider):

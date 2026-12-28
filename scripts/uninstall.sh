@@ -34,7 +34,7 @@ delete_volumes() {
 # Also when it is turned off by now: it may have run before. Another stack is not ours to remove.
 AUTODEPLOY_ENV=$ENV_FILE "$here/observability.sh" down "${volumes[@]}" || true
 # Profiles have to be named to be removed.
-step "Removing the platform" compose --profile services down --remove-orphans "${volumes[@]}"
+step "Removing the platform" compose --profile services --profile mysql --profile mongodb down --remove-orphans "${volumes[@]}"
 step "Removing networks and images of applications" remove_managed
 ((!delete)) || step "Deleting volumes" delete_volumes
 FAILURE_HINT=

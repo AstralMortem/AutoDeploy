@@ -25,6 +25,7 @@ from autodeploy.github.core.application.queries import (
     GetEnvironmentContentQuery,
     ReadBlueprintQuery,
 )
+from autodeploy.identity.core.domain.access import owner_of
 from autodeploy.networking.core.application.services import add_domain
 from autodeploy.observability.core.application.queries import AlertRuleDTO, DashboardResultDTO
 from autodeploy.observability.core.application.services import put_alert_rule, put_dashboard
@@ -109,6 +110,7 @@ class ExportEnvironmentQueryHandler(QueryHandler[ExportEnvironmentQuery, Exporte
         async with self._uow:
             environment = await get_environment(self._uow.environments, query.environment_id)
             project, own = environment.project, f"{environment.project.name}: "
+            names = [item.name for item in await self._uow.projects.list_all()]
             resources = await self._uow.resources.list_in(environment.id)
             applications = [
                 await self._application(application, resources)
@@ -122,7 +124,7 @@ class ExportEnvironmentQueryHandler(QueryHandler[ExportEnvironmentQuery, Exporte
                     content=DashboardContent.from_dict(_unfill(project, item.content.to_dict())),
                 )
                 for item in await self._uow.dashboards.list_all()
-                if item.name.startswith(own)
+                if owner_of(item.name, names) == project.name
             ]
             rules = [
                 AlertRuleDTO(
@@ -135,7 +137,7 @@ class ExportEnvironmentQueryHandler(QueryHandler[ExportEnvironmentQuery, Exporte
                     breaches=[],
                 )
                 for rule in await self._uow.alert_rules.list_all()
-                if rule.name.startswith(own)
+                if owner_of(rule.name, names) == project.name
             ]
         return ExportedEnvironmentDTO(
             project=project.name,

@@ -10,8 +10,10 @@ import pytest
 from sqlalchemy import update
 
 from autodeploy.deployments.core.application.handlers import jobs as handlers
-from autodeploy.deployments.infrastructure.orm import DeploymentORM
+from autodeploy.deployments.infrastructure.orm import DeploymentORM, JobRunORM
 from autodeploy.deployments.presentation.jobs import schedule_jobs
+from autodeploy.operations.core.application.handlers.backups import paused
+from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.projects.core.domain.schedule import Schedule
 from autodeploy.runtime.core.domain.labels import JOB_LABEL
 from autodeploy.runtime.infrastructure.docker import DockerEngine
@@ -181,9 +183,60 @@ async def test_job_containers(
     run = await last("slow")
     assert (run["status"], run["error"]) == ("failed", "Stopped: it may take 1 min")
 
+    # Nothing writes while a database or volume is replaced: a running job ends, and a new one waits.
+    await client.post(f"{url}/jobs/slow/runs")
+    await until_started()
+    async with paused(docker, {ApplicationID(UUID(app["id"]))}):
+        await drain(worker)
+        assert (await last("slow"))["status"] == "failed"
+        await client.post(f"{url}/jobs/slow/runs")
+        for _ in range(5):
+            await worker.tick()
+            await asyncio.sleep(0.1)
+        assert await docker.containers(f"{JOB_LABEL}={app['id']}") == []
+    await until_started()
+    run = await last("slow")
+
+    # Docker is away for a moment, and then for good.
+    async def away(*_: Any) -> None:
+        raise ConnectionError("Docker is away")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(DockerEngine, "health", away)
+        await asyncio.sleep(1.5)
+        assert (await last("slow"))["status"] == "running"
+        patch.setattr(DockerEngine, "exists", away)
+        later = clock.now() + timedelta(minutes=2)
+        patch.setattr(handlers.clock, "now", lambda: later)
+        await drain(worker)
+        run = await last("slow")
+        assert (run["status"], run["error"]) == ("failed", "Docker is away")
+        assert "could not be read" in run["output"]
+    for left in await docker.job_containers(ApplicationID(UUID(app["id"]))):
+        await docker.remove(left)
+
     # It does not outlive its application.
     await client.post(f"{url}/jobs/slow/runs")
     await until_started()
     await client.delete(url)
     await drain(worker)
     assert await docker.containers(f"{JOB_LABEL}={app['id']}") == []
+
+
+async def test_lost_runs_end(client: httpx.AsyncClient) -> None:
+    app = await make_app(client, jobs=[{"name": "often", "command": "true", "schedule": "0 0 1 1 *"}])
+    async with session_scope() as session:
+        job = JobORM(kind="job.run", status="failed")
+        session.add(job)
+        await session.flush()
+        session.add(
+            JobRunORM(
+                application_id=UUID(app["id"]), name="often", command="true", timeout_minutes=1,
+                status="running", job_id=job.id, output="",
+            )
+        )  # fmt: skip
+    await schedule_jobs()
+    (found,) = (await client.get(f"/api/v1/applications/{app['id']}/jobs/often/runs")).json()
+    assert found["status"] == "failed"
+    (alert,) = (await client.get("/api/v1/events", params={"open_only": True})).json()
+    assert alert["title"].startswith("Job often of web")

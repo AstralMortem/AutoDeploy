@@ -1,6 +1,6 @@
 from enum import StrEnum, auto
 
-from autodeploy.shared.core.application.exceptions import ApplicationError, Conflict, NotFound
+from autodeploy.shared.core.application.exceptions import ApplicationError, Conflict, NotFound, UpstreamFailed
 
 
 class ResourceErrorCode(StrEnum):
@@ -39,3 +39,7 @@ class UnknownScheme(ApplicationError):
 
 class ResourceNotReady(ApplicationError):
     code: StrEnum = ResourceErrorCode.RESOURCE_NOT_READY
+
+
+class OldContentKept(UpstreamFailed):
+    """The database may be incomplete, and what was in it before is in a file."""

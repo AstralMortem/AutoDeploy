@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, exists, insert, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ from autodeploy.projects.core.domain.repository import IApplicationRepository
 from autodeploy.projects.core.domain.value_objects import AppConfig
 from autodeploy.shared.core.domain import clock
 from autodeploy.shared.infrastructure.db.repository import BaseSARepository
+from autodeploy.shared.infrastructure.jobs import JobORM
 
 _WERE_LIVE = (DeploymentStatus.ACTIVE, DeploymentStatus.SUPERSEDED, DeploymentStatus.ROLLED_BACK)
 
@@ -195,6 +196,10 @@ class SAJobRunRepository(BaseSARepository[JobRun, JobRunORM, JobRunID], IJobRunR
                 JobRunORM.status.in_(_UNFINISHED),
             )
         )
+
+    async def list_lost(self) -> list[JobRun]:
+        is_open = exists().where(JobORM.id == JobRunORM.job_id, JobORM.status.in_(("queued", "running")))
+        return await self._all(select(JobRunORM).where(JobRunORM.status.in_(_UNFINISHED), ~is_open))
 
     async def prune(self, application_id: ApplicationID, name: str, keep: int) -> None:
         of_job = (JobRunORM.application_id == application_id.value, JobRunORM.name == name)

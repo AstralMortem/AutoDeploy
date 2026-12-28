@@ -38,6 +38,7 @@ from autodeploy.projects.core.domain.schedule import Schedule
 from autodeploy.projects.core.domain.value_objects import AppJob
 from autodeploy.resources.core.application.ports import Providers
 from autodeploy.resources.core.application.services import linked_variables
+from autodeploy.runtime.core.application.pause import job_starts
 from autodeploy.runtime.core.application.ports import IContainerEngine
 from autodeploy.shared.core.application.exceptions import ApplicationError
 from autodeploy.shared.core.application.handlers import CommandHandler, QueryHandler
@@ -65,6 +66,24 @@ async def _start(
     run.assign_job(job_id)
     await uow.job_runs.update(run)
     return run
+
+
+async def _record(uow: IDeploymentsUnitOfWork, run: JobRun) -> None:
+    """Save the end of a run."""
+    application = await uow.applications.get(run.application_id)
+    if application is None:
+        return
+    await uow.job_runs.update(run)
+    await uow.job_runs.prune(run.application_id, run.name, KEEP_RUNS)
+    # Whoever starts a job by hand is looking at it.
+    if run.created_by is None or run.status is RunStatus.SUCCEEDED:
+        await set_alert(
+            uow,
+            _alert_key(application, run.name),
+            run.error,
+            f"Job {run.name} of {application.label} failed",
+            f"/applications/{application.id}",
+        )
 
 
 async def _get_run(uow: IDeploymentsUnitOfWork, query: GetJobRunQuery | CancelJobRunCommand) -> JobRun:
@@ -163,6 +182,9 @@ class ScheduleJobsCommandHandler(CommandHandler[ScheduleJobsCommand, None]):
             since = max(followed.checked_at, now - CATCH_UP) if followed else now - timedelta(minutes=1)
             if since >= now:
                 return
+            for run in await self._uow.job_runs.list_lost():  # or the job would never start again
+                run.finish(RunStatus.FAILED, error="The worker stopped before it could record the end")
+                await _record(self._uow, run)
             known: set[str] = set()
             for application in await self._uow.applications.list_all():
                 known |= {_alert_key(application, job.name) for job in application.config.jobs}
@@ -202,19 +224,22 @@ class RunJobCommandHandler(CommandHandler[RunJobCommand, None]):
         if run is None or not run.status.in_progress:
             return
         secrets: list[str] = []
+        try:
+            await self._run(run, secrets)
+        except asyncio.CancelledError:
+            async with self._uow:
+                cancelled = await self._uow.jobs.is_cancel_requested(cmd.job_id)
+            if cancelled and run.status.in_progress:
+                await self._finish(run, RunStatus.CANCELLED, secrets, None, None)
+            raise
+
+    async def _run(self, run: JobRun, secrets: list[str]) -> None:
         exit_code, error, status = None, None, RunStatus.FAILED
         try:
             network = await self._prepare(run, secrets)
             exit_code, error = await self._wait(run, network)
             if exit_code == 0 and error is None:
                 status = RunStatus.SUCCEEDED
-        except asyncio.CancelledError:
-            async with self._uow:
-                cancelled = await self._uow.jobs.is_cancel_requested(cmd.job_id)
-            if cancelled:
-                await self._engine.stop(run.container)
-                await self._finish(run, RunStatus.CANCELLED, secrets, None, None)
-            raise
         except Exception as problem:
             if not isinstance(problem, ApplicationError):
                 log.exception("job failed", run_id=str(run.id))
@@ -236,20 +261,28 @@ class RunJobCommandHandler(CommandHandler[RunJobCommand, None]):
         if run.started_at is None:
             own = {**provided, **{name: item["value"] for name, item in snapshot.items()}}
             variables = {**error_reporting(self._cipher, active, own), **own}
-            await self._engine.remove(run.container)  # left by an interrupted attempt
-            await self._engine.create_job(run.container, active, active.image, variables, run.command)
-            await self._engine.start(run.container)
-            async with self._uow:
-                run.start()
-                await self._uow.job_runs.update(run)
-                await self._uow.commit()
+            async with job_starts[run.application_id]:
+                await self._engine.remove(run.container)  # left by an interrupted attempt
+                await self._engine.create_job(run.container, active, active.image, variables, run.command)
+                await self._engine.start(run.container)
+                async with self._uow:
+                    run.start()
+                    await self._uow.job_runs.update(run)
+                    await self._uow.commit()
         return network
 
     async def _wait(self, run: JobRun, network: str) -> tuple[int | None, str | None]:
         assert run.started_at
         end = run.started_at + timedelta(minutes=run.timeout_minutes)
         while True:
-            state = await self._engine.health(run.container, network)
+            try:
+                state = await self._engine.health(run.container, network)
+            except Exception as problem:  # Docker may be restarting, and the job may still run
+                if clock.now() >= end:
+                    raise
+                log.warning("cannot ask for the state of a job", run_id=str(run.id), error=str(problem))
+                await asyncio.sleep(5)
+                continue
             if state is None:
                 raise DeploymentFailed("The container disappeared")
             if not state.is_running:
@@ -264,28 +297,22 @@ class RunJobCommandHandler(CommandHandler[RunJobCommand, None]):
         self, run: JobRun, status: RunStatus, secrets: list[str], exit_code: int | None, error: str | None
     ) -> None:
         output = ""
-        if await self._engine.exists(run.container):
-            output = "\n".join(await self._engine.logs(run.container, MAX_LINES))
-            await self._engine.remove(run.container)
+        try:
+            if await self._engine.exists(run.container):
+                await self._engine.stop(run.container)
+                output = "\n".join(await self._engine.logs(run.container, MAX_LINES))
+                await self._engine.remove(run.container)
+        except Exception as problem:
+            # shortcut: the container stays, and may still run, until the application is deleted. Look for
+            # such containers when that adds up.
+            log.exception("could not read or remove the container of a job", run_id=str(run.id))
+            output = output or f"The output could not be read: {problem}"
         # Short values ("1", "true") would mask ordinary text. Longest first, for secrets inside secrets.
         for secret in sorted((item for item in secrets if len(item) >= 6), key=len, reverse=True):
             output = output.replace(secret, "***")
         async with self._uow:
-            application = await self._uow.applications.get(run.application_id)
-            if application is None:
-                return
             run.finish(
                 status, output=output.replace("\0", "")[-MAX_OUTPUT:], exit_code=exit_code, error=error
             )
-            await self._uow.job_runs.update(run)
-            await self._uow.job_runs.prune(run.application_id, run.name, KEEP_RUNS)
-            # Whoever starts a job by hand is looking at it.
-            if run.created_by is None or status is RunStatus.SUCCEEDED:
-                await set_alert(
-                    self._uow,
-                    _alert_key(application, run.name),
-                    error,
-                    f"Job {run.name} of {application.label} failed",
-                    f"/applications/{application.id}",
-                )
+            await _record(self._uow, run)
             await self._uow.commit()

@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from uuid import UUID
@@ -7,6 +7,11 @@ from uuid import UUID
 class Level(StrEnum):
     VIEWER = "viewer"
     EDITOR = "editor"
+
+
+def owner_of(title: str, projects: Iterable[str]) -> str | None:
+    """The project whose name is in front, the longest one: "shop: eu" can be a project next to "shop"."""
+    return max((name for name in projects if title.startswith(f"{name}: ")), key=len, default=None)
 
 
 @dataclass(slots=True, frozen=True)
@@ -26,5 +31,5 @@ class Access:
     def sees_named(self, title: str) -> bool:
         """Dashboards and alert rules of a project have its name in front. The others are for administrators,
         because a query can read the logs of every project."""
-        owners = [name for name in self.names if title.startswith(f"{name}: ")]
-        return self.sees(self.names[max(owners, key=len)] if owners else None)
+        owner = owner_of(title, self.names)
+        return self.sees(self.names[owner] if owner else None)

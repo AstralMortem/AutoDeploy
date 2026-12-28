@@ -16,6 +16,7 @@ from autodeploy.github.core.application.handlers.blueprints import FILE
 from autodeploy.github.core.application.queries import EnvironmentContentDTO
 from autodeploy.observability.core.application.commands import CreateDashboardCommand, SaveAlertRuleCommand
 from autodeploy.observability.core.domain.alerts import RuleContent as DomainRuleContent
+from autodeploy.observability.presentation.exchange import ensure_small
 from autodeploy.observability.presentation.schemas import DashboardContent, RuleContent
 from autodeploy.projects.core.application.commands import VariableInput
 from autodeploy.projects.core.domain.value_objects import STATIC_PORT
@@ -127,6 +128,7 @@ class Blueprint(BaseModel):
         try:
             # BaseLoader keeps every value as it is written (1.10, yes) and builds no objects.
             data = yaml.load(content.decode(), yaml.BaseLoader)  # noqa: S506
+            ensure_small(data)
             result = cls.model_validate(data, extra="forbid")  # also in the schemas shared with the API
         except ValidationError as error:
             raise InvalidBlueprint(f"{FILE}: {explain(error)}") from None

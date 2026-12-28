@@ -15,6 +15,7 @@ from sqlalchemy import make_url
 from autodeploy.operations.core.application.ports import BackupContents, IBackupStore
 from autodeploy.operations.core.domain.settings import Backup, BackupItem
 from autodeploy.resources.core.application.ports import Databases
+from autodeploy.resources.core.application.services import old_content
 from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.shared.core.domain import clock
 from autodeploy.shared.infrastructure.process import dump_postgres, run
@@ -121,7 +122,8 @@ class DiskBackupStore(IBackupStore):
         return await asyncio.to_thread(checksum, self._root / backup.name / item.path) == item.sha256
 
     async def restore_database(self, backup: Backup, item: BackupItem, kind: ResourceKind, name: str) -> None:
-        await self._databases[kind].restore(name, self._root / backup.name / item.path)
+        with old_content(self._home, kind, name) as old:
+            await self._databases[kind].restore(name, self._root / backup.name / item.path, old)
 
     async def restore_volume(self, backup: Backup, item: BackupItem, volume: str) -> None:
         file = self._root / backup.name / item.path

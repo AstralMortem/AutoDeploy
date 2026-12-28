@@ -2,6 +2,7 @@
 
 import json
 import re
+from math import inf
 from typing import Any, Literal, Self
 
 import yaml
@@ -21,6 +22,7 @@ from autodeploy.observability.presentation.schemas import (
 from autodeploy.shared.presentation.http.schemas import Response
 
 MAX_YAML = 512 * 1024  # it is slow to read; large dashboards are JSON
+MAX_EXPANDED = 3_000_000  # as much as a JSON file may have
 DashboardFormat = Literal["autodeploy", "grafana"]
 RuleFormat = Literal["autodeploy", "grafana", "prometheus"]
 
@@ -44,6 +46,23 @@ def to_yaml(data: dict[str, Any], comments: list[str] | None = None) -> str:
     return head + yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=1000)
 
 
+def ensure_small(data: Any) -> None:
+    """A few aliases of aliases become gigabytes once they are written out."""
+    sizes: dict[int, float] = {}
+
+    def size(value: Any) -> float:
+        if not isinstance(value, dict | list):
+            return len(value) if isinstance(value, str) else 1
+        if id(value) not in sizes:
+            sizes[id(value)] = inf  # what contains itself
+            parts = value if isinstance(value, list) else [*value, *value.values()]
+            sizes[id(value)] = 1 + sum(size(part) for part in parts)
+        return sizes[id(value)]
+
+    if size(data) > MAX_EXPANDED:
+        raise yaml.YAMLError("its aliases repeat too much")
+
+
 def read(content: str) -> Any:
     """JSON or YAML. YAML can hold JSON too, but is far slower."""
     try:
@@ -53,7 +72,9 @@ def read(content: str) -> Any:
     if len(content) > MAX_YAML:
         raise InvalidImport(f"This is not valid JSON, and too large for YAML ({MAX_YAML // 1024} KB)")
     try:
-        return yaml.safe_load(content)
+        data = yaml.safe_load(content)
+        ensure_small(data)
+        return data
     except (yaml.YAMLError, RecursionError, ValueError) as error:
         raise InvalidImport(f"This is neither valid JSON nor YAML: {error}") from None
 
