@@ -231,7 +231,7 @@ async def test_only_administrators_configure(client: httpx.AsyncClient, world: W
     await client.post("/api/v1/auth/logout")
     assert (await client.get(RULES)).status_code == 401
     await client.post("/api/v1/auth/login", json=member)
-    assert len(await world.rules()) == 1
+    assert await world.rules() == []  # it belongs to no project of theirs
     for method, url in (
         ("POST", RULES), ("PUT", f"{RULES}/{found['id']}"), ("DELETE", f"{RULES}/{found['id']}"),
         ("GET", SETTINGS), ("PUT", SETTINGS), ("POST", f"{SETTINGS}/channels"),

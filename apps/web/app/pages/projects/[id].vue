@@ -6,6 +6,8 @@ const id = route.params.id as string
 const { data: project, refresh, error } = await useApi<Project>(`/projects/${id}`)
 if (error.value) throw createError({ statusCode: 404, message: 'Project not found', fatal: true })
 usePolling(refresh, 5_000)
+const isAdmin = useIsAdmin()
+const canEdit = computed(() => project.value!.can_edit)
 
 const selected = ref((route.query.environment as string) || project.value!.environments[0]?.id)
 const environment = computed(() => project.value!.environments.find(item => item.id === selected.value))
@@ -47,7 +49,10 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
 
 <template>
   <AppPage :title="project!.name">
-    <template #actions>
+    <template
+      v-if="isAdmin"
+      #actions
+    >
       <ConfirmButton
         title="Delete project"
         description="Only possible once its applications are deleted."
@@ -64,7 +69,10 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
         :content="false"
         aria-label="Environments"
       />
-      <UPopover v-model:open="adding">
+      <UPopover
+        v-if="canEdit"
+        v-model:open="adding"
+      >
         <UButton
           color="neutral"
           variant="ghost"
@@ -94,7 +102,7 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
         </template>
       </UPopover>
       <ConfirmButton
-        v-if="environment"
+        v-if="environment && canEdit"
         title="Delete environment"
         :description="environment.preview_number ? 'Its applications and databases are deleted too.' : 'Only possible once its applications are deleted.'"
         :action="removeEnvironment"
@@ -110,7 +118,7 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
       :actions="[{ label: 'Open on GitHub', to: `https://github.com/${environment.preview_repository}/pull/${environment.preview_number}`, target: '_blank' }]"
     />
     <USwitch
-      v-else-if="environment"
+      v-else-if="environment && canEdit"
       :model-value="environment.previews_enabled"
       label="Create previews for pull requests"
       description="Each pull request gets a copy of this environment, including its variables, with its own empty databases. Forks get none."
@@ -128,13 +136,13 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
             :formats="[{ label: 'autodeploy.yaml', value: 'autodeploy' }, { label: 'docker-compose.yml', value: 'compose' }]"
           />
           <ApplyBlueprint
-            v-if="!environment.preview_number"
+            v-if="canEdit && !environment.preview_number"
             :key="environment.id"
             :environment="environment"
             @applied="refreshNuxtData()"
           />
           <UButton
-            v-if="!environment.preview_number"
+            v-if="canEdit && !environment.preview_number"
             icon="i-lucide-store"
             label="From the catalog"
             color="neutral"
@@ -142,6 +150,7 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
             :to="`/catalog?environment=${environment.id}`"
           />
           <UButton
+            v-if="canEdit"
             icon="i-lucide-plus"
             label="New application"
             :to="`/applications/new?environment=${environment.id}`"
@@ -174,6 +183,7 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
           Databases, caches and queues
         </h2>
         <ResourceForm
+          v-if="canEdit"
           :environment-id="environment.id"
           @created="refreshNuxtData()"
         />
@@ -183,5 +193,9 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
         :environment-id="environment.id"
       />
     </template>
+    <ProjectMembers
+      v-if="isAdmin"
+      :project-id="id"
+    />
   </AppPage>
 </template>

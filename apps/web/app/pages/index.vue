@@ -1,3 +1,7 @@
+<script setup lang="ts">
+const isAdmin = useIsAdmin()
+</script>
+
 <template>
   <AppPage title="Overview">
     <OpenAlerts />
@@ -7,7 +11,7 @@
         <h2 class="font-semibold text-highlighted">
           Projects
         </h2>
-        <ProjectForm />
+        <ProjectForm v-if="isAdmin" />
       </div>
       <ProjectGrid />
     </section>

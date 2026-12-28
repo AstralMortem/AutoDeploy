@@ -1,7 +1,9 @@
 from collections.abc import Iterable
 from datetime import datetime
 from typing import Protocol
+from uuid import UUID
 
+from autodeploy.identity.core.domain.access import Level
 from autodeploy.projects.core.domain.entities import Application, Environment, Project, Variable
 from autodeploy.projects.core.domain.enums import RuntimeStatus
 from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID, ProjectID, VariableID
@@ -48,3 +50,12 @@ class IApplicationRepository(IRepository[Application, ApplicationID], Protocol):
 
 class IVariableRepository(IRepository[Variable, VariableID], Protocol):
     async def list_for(self, application_id: ApplicationID) -> list[Variable]: ...
+
+
+class IProjectMemberRepository(Protocol):
+    async def list_for(self, project_id: ProjectID) -> dict[UUID, Level]:
+        """By user."""
+        ...
+
+    async def put(self, project_id: ProjectID, user_id: UUID, level: Level) -> None: ...
+    async def remove(self, project_id: ProjectID, user_id: UUID) -> None: ...

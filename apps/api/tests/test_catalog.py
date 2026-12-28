@@ -31,10 +31,10 @@ async def test_every_entry_can_be_installed(client: httpx.AsyncClient) -> None:
 
 async def test_installing_never_changes_what_is_there(client: httpx.AsyncClient) -> None:
     app = await make_app(client)  # web
-    body = {"name": "web", "environment_id": app["environment"]["id"]}
-    refused = await client.post("/api/v1/catalog/grafana", json=body)
+    url = f"/api/v1/catalog/grafana/environments/{app['environment']['id']}"
+    refused = await client.post(url, json={"name": "web"})
     assert (refused.status_code, "web already exists" in refused.text) == (409, True), refused.text
-    added = await client.post("/api/v1/catalog/grafana", json={**body, "name": "charts"})
+    added = await client.post(url, json={"name": "charts"})
     assert added.json()["project_id"] == app["environment"]["project"]["id"]
     assert (await client.post("/api/v1/catalog/nothing", json={"name": "a"})).status_code == 404
     assert (await client.post("/api/v1/catalog/redis", json={"name": "redis"})).status_code == 422

@@ -24,7 +24,7 @@ from autodeploy.observability.core.domain.ids import IssueID
 from autodeploy.observability.core.domain.reports import read_report
 from autodeploy.operations.core.application.services import alert_settings, emit
 from autodeploy.operations.core.domain.enums import EventLevel
-from autodeploy.projects.core.application.services import get_application
+from autodeploy.projects.core.application.services import get_application, visible_applications
 from autodeploy.projects.core.domain.entities import Application
 from autodeploy.shared.core.application.handlers import CommandHandler, QueryHandler
 from autodeploy.shared.core.application.ports.cipher import ICipher
@@ -96,7 +96,10 @@ class AnnounceIssuesCommandHandler(_IssueHandler, CommandHandler[AnnounceIssuesC
             title, message = f"New error in {application.label}", issues[0].title
             link = f"/errors/{issues[0].id}"
         else:
-            title, link = f"{len(issues)} new errors in {application.label}", "/errors"
+            title, link = (
+                f"{len(issues)} new errors in {application.label}",
+                f"/applications/{application.id}",
+            )
             message = "\n".join(issue.title for issue in issues[:5])
         await emit(self._uow, level, title, message, link)
 
@@ -110,6 +113,9 @@ class ListIssuesQueryHandler(_IssueHandler, QueryHandler[ListIssuesQuery, list[I
             if query.environment_id:
                 members = {item.id for item in await self._uow.applications.list_in([query.environment_id])}
                 chosen = members & chosen if chosen else members
+            if query.projects is not None:
+                visible = {item.id for item in await visible_applications(self._uow, query.projects)}
+                chosen = visible if chosen is None else visible & chosen
             issues = await self._uow.issues.list_newest(
                 MAX_ISSUES, status=query.status, application_ids=chosen
             )

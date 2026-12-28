@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Any
+from uuid import UUID
 
+from autodeploy.identity.core.domain.access import Level
 from autodeploy.projects.core.domain.enums import ControlAction
 from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID, ProjectID
 from autodeploy.projects.core.domain.value_objects import AppConfig
@@ -86,3 +88,16 @@ class ImportVariablesCommand(Command):
     application_id: ApplicationID
     text: str = field(repr=False)
     is_secret: bool
+
+
+@dataclass(slots=True, frozen=True)
+class SetMemberCommand(Command):
+    project_id: ProjectID
+    user_id: UUID
+    level: Level
+
+
+@dataclass(slots=True, frozen=True)
+class RemoveMemberCommand(Command):
+    project_id: ProjectID
+    user_id: UUID

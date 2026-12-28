@@ -61,6 +61,15 @@ export interface Project {
   description: string
   created_at: string
   environments: Environment[]
+  can_edit: boolean
+}
+
+export type AccessLevel = 'viewer' | 'editor'
+
+export interface ProjectMember {
+  user_id: string
+  email: string
+  level: AccessLevel
 }
 
 export interface EnvironmentRef {

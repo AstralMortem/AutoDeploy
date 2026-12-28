@@ -40,6 +40,7 @@ class SearchTracesQuery(Query):
 @dataclass(slots=True, frozen=True)
 class GetTraceQuery(Query):
     trace_id: str
+    projects: frozenset[UUID] | None = None  # None: of all
 
 
 @dataclass(slots=True, frozen=True)
@@ -158,6 +159,7 @@ class ListIssuesQuery(Query):
     status: IssueStatus
     environment_id: EnvironmentID | None
     application_id: ApplicationID | None
+    projects: frozenset[UUID] | None = None  # None: of all
 
 
 @dataclass(slots=True, frozen=True)

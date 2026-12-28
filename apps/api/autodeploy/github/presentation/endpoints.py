@@ -105,7 +105,7 @@ async def blueprint(ref: Annotated[RepositoryRef, Query()], handler: providers.R
     return BlueprintOut.from_blueprint(await _read(handler, ref))
 
 
-@router.post("/projects", status_code=201)
+@router.post("/projects", status_code=201, dependencies=_admin)
 async def create_project(
     body: ProjectFromBlueprint,
     user: CurrentUser,
@@ -202,20 +202,26 @@ def list_catalog() -> list[catalog.CatalogEntry]:
     return catalog.list_entries()
 
 
-@catalog_router.post("/{entry}", status_code=202)
+@catalog_router.post("/{entry}", status_code=202, dependencies=_admin)
+async def install_in_new_project(
+    entry: str, body: catalog.InstallIn, user: CurrentUser, handler: providers.CreateFromBlueprint
+) -> catalog.Installed:
+    """Create and deploy one, in a project of its own with the same name."""
+    content, passwords, login = catalog.prepare(entry, body.name)
+    project = await handler.handle(CreateFromBlueprintCommand(body.name, "", content, user.email))
+    return catalog.Installed(project_id=project.value, login=login, secrets=passwords)
+
+
+@catalog_router.post("/{entry}/environments/{environment_id}", status_code=202)
 async def install(
     entry: str,
+    environment_id: UUID,
     body: catalog.InstallIn,
     user: CurrentUser,
-    create: providers.CreateFromBlueprint,
-    add: providers.ApplyBlueprint,
+    handler: providers.ApplyBlueprint,
 ) -> catalog.Installed:
-    """Create and deploy one, in an environment or in a project of its own."""
+    """Create and deploy one in an environment."""
     content, passwords, login = catalog.prepare(entry, body.name)
-    if body.environment_id:
-        project = await add.handle(
-            ApplyBlueprintCommand(EnvironmentID(body.environment_id), content, user.email, only_new=True)
-        )
-    else:
-        project = await create.handle(CreateFromBlueprintCommand(body.name, "", content, user.email))
+    command = ApplyBlueprintCommand(EnvironmentID(environment_id), content, user.email, only_new=True)
+    project = await handler.handle(command)
     return catalog.Installed(project_id=project.value, login=login, secrets=passwords)

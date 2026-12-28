@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -6,7 +7,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import TypeAdapter, ValidationError
 
-from autodeploy.identity.presentation.security import current_user, require_admin
+from autodeploy.identity.presentation.security import CurrentAccess, current_user, require_admin
 from autodeploy.observability.core.application.commands import (
     DeleteAlertRuleCommand,
     DeleteDashboardCommand,
@@ -126,15 +127,18 @@ async def traces(
 
 @router.get("/traces/{trace_id}")
 async def trace(
-    trace_id: Annotated[str, Path(pattern=r"^[0-9a-f]{1,32}$")], handler: providers.GetTrace
+    trace_id: Annotated[str, Path(pattern=r"^[0-9a-f]{1,32}$")],
+    handler: providers.GetTrace,
+    access: CurrentAccess,
 ) -> list[Span]:
     """All spans, in order of their start."""
-    return [Span.from_dto(span) for span in await handler.handle(GetTraceQuery(trace_id))]
+    return [Span.from_dto(span) for span in await handler.handle(GetTraceQuery(trace_id, access.projects))]
 
 
 @router.get("/dashboards")
-async def list_dashboards(handler: providers.ListDashboards) -> list[DashboardSummary]:
-    return [DashboardSummary.from_dto(item) for item in await handler.handle(ListDashboardsQuery())]
+async def list_dashboards(handler: providers.ListDashboards, access: CurrentAccess) -> list[DashboardSummary]:
+    found = await handler.handle(ListDashboardsQuery())
+    return [DashboardSummary.from_dto(item) for item in found if access.sees_named(item.name)]
 
 
 @router.post("/dashboards", status_code=201, dependencies=_admin)
@@ -206,6 +210,7 @@ async def export_dashboard(
 @router.get("/errors")
 async def list_errors(
     handler: providers.ListIssues,
+    access: CurrentAccess,
     status: IssueStatus = IssueStatus.OPEN,
     environment_id: UUID | None = None,
     application_id: UUID | None = None,
@@ -215,6 +220,7 @@ async def list_errors(
         status=status,
         environment_id=EnvironmentID(environment_id) if environment_id else None,
         application_id=ApplicationID(application_id) if application_id else None,
+        projects=access.projects,
     )
     return [ErrorIssue.from_dto(issue) for issue in await handler.handle(query)]
 
@@ -235,16 +241,19 @@ async def error_setup(application_id: UUID, handler: providers.GetErrorSetup) ->
 
 
 @router.get("/alerts/rules")
-async def list_alert_rules(handler: providers.ListAlertRules) -> AlertRules:
-    return AlertRules.from_dto(await handler.handle(ListAlertRulesQuery()))
+async def list_alert_rules(handler: providers.ListAlertRules, access: CurrentAccess) -> AlertRules:
+    found = await handler.handle(ListAlertRulesQuery())
+    rules = [rule for rule in found.rules if access.sees_named(rule.name)]
+    return AlertRules.from_dto(replace(found, rules=rules))
 
 
 @router.get("/alerts/rules/export")
 async def export_alert_rules(
-    handler: providers.ListAlertRules, format: RuleFormat = "autodeploy"
+    handler: providers.ListAlertRules, access: CurrentAccess, format: RuleFormat = "autodeploy"
 ) -> Response:
     """All alert rules for Grafana or Prometheus, or as a part of an autodeploy.yaml."""
-    rules = (await handler.handle(ListAlertRulesQuery())).rules
+    found = (await handler.handle(ListAlertRulesQuery())).rules
+    rules = [rule for rule in found if access.sees_named(rule.name)]
     return download(exchange.export_rules(rules, format), f"alerts-{format}.yaml")
 
 

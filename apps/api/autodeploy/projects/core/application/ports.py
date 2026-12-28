@@ -1,9 +1,11 @@
 from typing import Protocol
 
+from autodeploy.identity.core.domain.repository import IUserRepository
 from autodeploy.networking.core.domain.repository import IDomainRepository
 from autodeploy.projects.core.domain.repository import (
     IApplicationRepository,
     IEnvironmentRepository,
+    IProjectMemberRepository,
     IProjectRepository,
     IVariableRepository,
 )
@@ -21,6 +23,10 @@ class IApplicationsUnitOfWork(IUnitOfWork, Protocol):
 class IProjectsUnitOfWork(IApplicationsUnitOfWork, Protocol):
     @property
     def projects(self) -> IProjectRepository: ...
+    @property
+    def project_members(self) -> IProjectMemberRepository: ...
+    @property
+    def users(self) -> IUserRepository: ...
     @property
     def environments(self) -> IEnvironmentRepository: ...
     @property

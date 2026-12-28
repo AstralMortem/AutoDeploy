@@ -11,6 +11,7 @@ from autodeploy.shared.core.application.queries import Query, QueryResultDTO
 class ListEventsQuery(Query):
     limit: int
     open_only: bool
+    projects: frozenset[UUID] | None = None  # None: also those of the server
 
 
 @dataclass(slots=True, frozen=True)

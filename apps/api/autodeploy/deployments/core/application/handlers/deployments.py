@@ -17,7 +17,7 @@ from autodeploy.deployments.core.application.services import cancel, create_depl
 from autodeploy.deployments.core.domain.entities import Commit, Deployment
 from autodeploy.deployments.core.domain.enums import Trigger
 from autodeploy.deployments.core.domain.ids import DeploymentID
-from autodeploy.projects.core.application.services import get_application
+from autodeploy.projects.core.application.services import get_application, visible_applications
 from autodeploy.shared.core.application.handlers import CommandHandler, QueryHandler
 from autodeploy.shared.core.application.ports.cipher import ICipher
 
@@ -39,7 +39,10 @@ class ListDeploymentsQueryHandler(QueryHandler[ListDeploymentsQuery, list[Deploy
     async def handle(self, query: ListDeploymentsQuery) -> list[DeploymentResultDTO]:
         limit = min(max(query.limit, 1), MAX_PAGE)
         async with self._uow:
-            found = await self._uow.deployments.list_newest(limit, query.application_id, query.before)
+            among = None
+            if query.projects is not None:
+                among = [item.id for item in await visible_applications(self._uow, query.projects)]
+            found = await self._uow.deployments.list_newest(limit, query.application_id, query.before, among)
         return [DeploymentResultDTO.from_entity(deployment) for deployment in found]
 
 

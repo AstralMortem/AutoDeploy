@@ -8,6 +8,7 @@ ERROR_STATUS: dict[StrEnum, int] = {
     IdentityErrorCode.LAST_ADMIN: 409,
     IdentityErrorCode.NOT_SIGNED_IN: 401,
     IdentityErrorCode.ADMIN_REQUIRED: 403,
+    IdentityErrorCode.EDITOR_REQUIRED: 403,
     IdentityErrorCode.INVALID_CREDENTIALS: 401,
     IdentityErrorCode.WRONG_PASSWORD: 403,
     IdentityErrorCode.TOO_MANY_LOGINS: 429,

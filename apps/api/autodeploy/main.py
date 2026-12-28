@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 from starlette.routing import Route
 
 import autodeploy.models  # noqa: F401  # foreign keys need every table
+from autodeploy.access import authorize, check_routes
 from autodeploy.deployments.presentation import endpoints as deployments
 from autodeploy.deployments.presentation.errors import ERROR_STATUS as DEPLOYMENT_ERRORS
 from autodeploy.github.presentation import endpoints as github
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
             OPERATIONS_ERRORS,
         ],
     )
+    app.state.authorize = authorize
     app.middleware("http")(audit)
     app.middleware("http")(guard)  # added last, so it runs first: refused requests never reach the audit
 
@@ -76,6 +78,7 @@ def create_app() -> FastAPI:
     async def docs() -> HTMLResponse:
         return get_swagger_ui_html(openapi_url="/api/openapi.json", title="AutoDeploy API")
 
+    check_routes(app.routes)
     mcp = create_mcp_app(app)
     app.router.routes.append(Route(MCP_PATH, mcp))  # a Mount would redirect /mcp to /mcp/
     app.router.lifespan_context = mcp.lifespan

@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Protocol
 
@@ -11,7 +12,11 @@ class IDeploymentRepository(IRepository[Deployment, DeploymentID], Protocol):
     async def get_active(self, application_id: ApplicationID) -> Deployment | None: ...
 
     async def list_newest(
-        self, limit: int, application_id: ApplicationID | None = None, before: DeploymentID | None = None
+        self,
+        limit: int,
+        application_id: ApplicationID | None = None,
+        before: DeploymentID | None = None,
+        among: Iterable[ApplicationID] | None = None,
     ) -> list[Deployment]: ...
 
     async def list_queued(self, application_id: ApplicationID) -> list[Deployment]: ...

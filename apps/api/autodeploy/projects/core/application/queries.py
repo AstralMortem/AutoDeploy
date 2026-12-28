@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
 
+from autodeploy.identity.core.domain.access import Level
 from autodeploy.projects.core.domain.entities import Application, Environment, Project
 from autodeploy.projects.core.domain.ids import ApplicationID, ProjectID
 from autodeploy.projects.core.domain.value_objects import AppConfig
@@ -144,3 +145,15 @@ class VariableResultDTO(QueryResultDTO):
     value: str | None = field(repr=False)
     is_secret: bool
     is_build: bool
+
+
+@dataclass(slots=True, frozen=True)
+class ListMembersQuery(Query):
+    project_id: ProjectID
+
+
+@dataclass(slots=True, frozen=True)
+class MemberDTO(QueryResultDTO):
+    user_id: UUID
+    email: str
+    level: Level

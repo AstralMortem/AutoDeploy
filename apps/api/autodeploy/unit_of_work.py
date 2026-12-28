@@ -26,6 +26,7 @@ from autodeploy.operations.infrastructure.repository import SAAuditRepository, S
 from autodeploy.projects.infrastructure.repository import (
     SAApplicationRepository,
     SAEnvironmentRepository,
+    SAProjectMemberRepository,
     SAProjectRepository,
     SAVariableRepository,
 )
@@ -53,6 +54,10 @@ class SAUnitOfWork(BaseSAUnitOfWork):
     @property
     def projects(self) -> SAProjectRepository:
         return SAProjectRepository(self.session)
+
+    @property
+    def project_members(self) -> SAProjectMemberRepository:
+        return SAProjectMemberRepository(self.session)
 
     @property
     def environments(self) -> SAEnvironmentRepository:

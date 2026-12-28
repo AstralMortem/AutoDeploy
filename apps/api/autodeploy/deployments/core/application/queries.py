@@ -14,6 +14,7 @@ class ListDeploymentsQuery(Query):
     application_id: ApplicationID | None
     before: DeploymentID | None
     limit: int
+    projects: frozenset[UUID] | None = None  # None: of all
 
 
 @dataclass(slots=True, frozen=True)

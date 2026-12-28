@@ -13,6 +13,11 @@ from autodeploy.projects.core.application.handlers.environments import (
     DeleteEnvironmentCommandHandler,
     SetPreviewsCommandHandler,
 )
+from autodeploy.projects.core.application.handlers.members import (
+    ListMembersQueryHandler,
+    RemoveMemberCommandHandler,
+    SetMemberCommandHandler,
+)
 from autodeploy.projects.core.application.handlers.projects import (
     CreateProjectCommandHandler,
     DeleteProjectCommandHandler,
@@ -77,4 +82,9 @@ ReplaceVariables = Annotated[
 ImportVariables = Annotated[
     ImportVariablesCommandHandler,
     provide(lambda: ImportVariablesCommandHandler(SAUnitOfWork(), get_cipher())),
+]
+ListMembers = Annotated[ListMembersQueryHandler, provide(lambda: ListMembersQueryHandler(SAUnitOfWork()))]
+SetMember = Annotated[SetMemberCommandHandler, provide(lambda: SetMemberCommandHandler(SAUnitOfWork()))]
+RemoveMember = Annotated[
+    RemoveMemberCommandHandler, provide(lambda: RemoveMemberCommandHandler(SAUnitOfWork()))
 ]

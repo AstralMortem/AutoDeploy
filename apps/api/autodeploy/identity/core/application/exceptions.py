@@ -15,6 +15,7 @@ class IdentityErrorCode(StrEnum):
     LAST_ADMIN = auto()
     NOT_SIGNED_IN = auto()
     ADMIN_REQUIRED = auto()
+    EDITOR_REQUIRED = auto()
     INVALID_CREDENTIALS = auto()
     WRONG_PASSWORD = auto()
     TOO_MANY_LOGINS = auto()
@@ -43,6 +44,10 @@ class NotSignedIn(Unauthorized):
 
 class AdminRequired(Forbidden):
     code: StrEnum = IdentityErrorCode.ADMIN_REQUIRED
+
+
+class EditorRequired(Forbidden):
+    code: StrEnum = IdentityErrorCode.EDITOR_REQUIRED
 
 
 class InvalidCredentials(Unauthorized):

@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from autodeploy.identity.presentation.security import current_user
+from autodeploy.identity.presentation.security import CurrentAccess, current_user
 from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID
 from autodeploy.resources.core.application.commands import (
     DeleteLinkCommand,
@@ -30,10 +30,11 @@ async def services(handler: providers.GetServices) -> ServicesStatus | None:
 
 @router.get("/resources")
 async def list_resources(
-    handler: providers.ListResources, environment_id: UUID | None = None
+    handler: providers.ListResources, access: CurrentAccess, environment_id: UUID | None = None
 ) -> list[ResourceOut]:
     query = ListResourcesQuery(EnvironmentID(environment_id) if environment_id else None)
-    return [ResourceOut.from_dto(item) for item in await handler.handle(query)]
+    found = await handler.handle(query)
+    return [ResourceOut.from_dto(item) for item in found if access.sees(item.environment.project.id)]
 
 
 @router.post("/environments/{environment_id}/resources", status_code=202)

@@ -2,6 +2,7 @@
 transaction and never commit."""
 
 from typing import Any
+from uuid import UUID
 
 from autodeploy.identity.core.domain.settings import PlatformSettings
 from autodeploy.networking.core.application.services import add_domain, remove_domain
@@ -125,3 +126,9 @@ async def snapshot_variables(
         row.name: {"value": cipher.decrypt(row.value), "secret": row.is_secret, "build": row.is_build}
         for row in await variables.list_for(application_id)
     }
+
+
+async def visible_applications(uow: IApplicationsUnitOfWork, projects: frozenset[UUID]) -> list[Application]:
+    return [
+        item for item in await uow.applications.list_all() if item.environment.project.id.value in projects
+    ]

@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 
 from sqlalchemy import delete, insert, select, update
@@ -89,13 +89,19 @@ class SADeploymentRepository(
         )
 
     async def list_newest(
-        self, limit: int, application_id: ApplicationID | None = None, before: DeploymentID | None = None
+        self,
+        limit: int,
+        application_id: ApplicationID | None = None,
+        before: DeploymentID | None = None,
+        among: Iterable[ApplicationID] | None = None,
     ) -> list[Deployment]:
         query = select(DeploymentORM).order_by(DeploymentORM.id.desc()).limit(limit)
         if application_id:
             query = query.where(DeploymentORM.application_id == application_id.value)
         if before:
             query = query.where(DeploymentORM.id < before.value)
+        if among is not None:
+            query = query.where(DeploymentORM.application_id.in_({id.value for id in among}))
         return await self._all(query)
 
     async def list_queued(self, application_id: ApplicationID) -> list[Deployment]:

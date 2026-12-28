@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import BigInteger, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from autodeploy.shared.infrastructure.db.orm import EntityORM
+from autodeploy.shared.infrastructure.db.orm import BaseORM, EntityORM
 
 
 class ProjectORM(EntityORM):
@@ -13,6 +13,16 @@ class ProjectORM(EntityORM):
 
     name: Mapped[str] = mapped_column(String(64), unique=True)
     description: Mapped[str] = mapped_column(Text, default="")
+
+
+class ProjectMemberORM(BaseORM):
+    __tablename__ = "project_members"
+
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    level: Mapped[str] = mapped_column(String(16))
 
 
 class EnvironmentORM(EntityORM):

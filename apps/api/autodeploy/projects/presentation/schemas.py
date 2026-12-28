@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 
+from autodeploy.identity.core.domain.access import Level
 from autodeploy.projects.core.application.commands import (
     CreateApplicationCommand,
     CreateEnvironmentCommand,
@@ -205,6 +206,17 @@ class ProjectOut(Response):
     id: UUID
     created_at: datetime
     environments: list[EnvironmentOut]
+    can_edit: bool = True  # whoever asks
+
+
+class MemberIn(BaseModel):
+    level: Level
+
+
+class MemberOut(Response):
+    user_id: UUID
+    email: str
+    level: Level
 
 
 class EnvironmentIn(BaseModel):

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from autodeploy.networking.core.application.ports import INetworkingUnitOfWork
+from autodeploy.observability.core.domain.repository import IIssueRepository
 from autodeploy.operations.core.domain.repository import IAuditRepository, IEventRepository
 from autodeploy.operations.core.domain.settings import Backup, BackupItem, Channel, RemoteBackupSettings
 from autodeploy.resources.core.application.ports import IResourcesUnitOfWork
@@ -20,6 +21,8 @@ class IEventsUnitOfWork(IUnitOfWork, Protocol):
 class IOperationsUnitOfWork(IResourcesUnitOfWork, INetworkingUnitOfWork, Protocol):
     @property
     def audit(self) -> IAuditRepository: ...
+    @property
+    def issues(self) -> IIssueRepository: ...
 
 
 @dataclass(slots=True, frozen=True)

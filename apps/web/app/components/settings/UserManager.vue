@@ -6,7 +6,7 @@ const { data: users, refresh } = await useApi<User[]>('/users')
 const open = ref(false)
 const state = reactive({ email: '', password: '', role: 'member' as Role })
 const { pending, run } = useAction()
-const roles = [{ label: 'Member: deploys and manages projects', value: 'member' }, { label: 'Administrator: also users and settings', value: 'admin' }]
+const roles = [{ label: 'Member: only the projects they are added to', value: 'member' }, { label: 'Administrator: every project, users and settings', value: 'admin' }]
 
 const columns = [
   { accessorKey: 'email', header: 'Email' },
