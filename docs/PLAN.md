@@ -38,6 +38,7 @@ no destructive cleanup without a dependency check.
 | 18 Grafana and GlitchTip removed; friendlier scripts | `phase/18-remove-grafana` | done (install, upgrade, backup, restore and uninstall ran as root in an Ubuntu container against a real Docker; not on a server, and installing Docker itself was not tried) |
 | 19 Dashboards and alerts in `autodeploy.yaml` | `phase/19-monitoring-in-yaml` | done (not yet tried against real GitHub) |
 | 20 API tokens and MCP server | `phase/20-api-tokens-mcp` | done (tried with Claude Code against the production image; not on a server or behind HTTPS) |
+| 21 Import and export: Grafana, Prometheus rules, Docker Compose | `phase/21-import-export` | in progress |
 
 ## What changed from the original plan, and why
 
@@ -111,6 +112,22 @@ Each phase ends with passing tests and an `--no-ff` merge into `main`.
 
 Not in this phase: OAuth for MCP (clients that cannot send a header, such as claude.ai connectors), permissions per project,
 tokens without a user, rate limits.
+
+### Phase 21: import and export
+
+Moving here from another platform, and away again. Converters only translate text: they save nothing, and say what they
+could not translate. What they produce goes through the same endpoints and checks as everything else.
+
+1. **Monitoring, in**: Grafana dashboards (JSON, also several files), Grafana alert rules (YAML or JSON export), Prometheus and
+   Loki rule files, and the `dashboards` and `alerts` of an `autodeploy.yaml`. The kind of file is recognised. The panel shows
+   the result and saves it, or gives the `autodeploy.yaml` for it.
+2. **Monitoring, out**: a dashboard as Grafana JSON or `autodeploy.yaml`; alert rules as Grafana, Prometheus or `autodeploy.yaml`.
+3. **Applications, in**: `docker-compose.yml` to `autodeploy.yaml`. Databases become services, URLs to them become links.
+   Values that look secret are never written into the file, only their names.
+4. **Applications, out**: an environment as `autodeploy.yaml` or as `docker-compose.yml`, without the values of secrets.
+5. Tests, also with the Grafana files of the old observability repository, and [migration.md](migration.md).
+
+Not in this phase: formats of one platform only (Heroku, Render, Railway), Kubernetes, and copying the data of databases.
 
 ## Acceptance scenario
 

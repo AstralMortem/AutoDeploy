@@ -16,4 +16,5 @@ ERROR_STATUS: dict[StrEnum, int] = {
     ObservabilityErrorCode.INVALID_ENVELOPE: 400,
     ObservabilityErrorCode.ENVELOPE_TOO_LARGE: 413,
     ObservabilityErrorCode.TOO_MANY_ERRORS: 429,
+    ObservabilityErrorCode.INVALID_IMPORT: 400,
 }
