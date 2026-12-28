@@ -472,3 +472,21 @@ export interface AlertPolicy {
 export interface AlertSettings extends AlertPolicy {
   channels: AlertChannel[]
 }
+
+export interface CatalogEntry {
+  id: string
+  title: string
+  description: string
+  category: string
+  icon: string
+  website: string
+  images: string[]
+  memory_mb: number
+  services: ResourceKind[]
+}
+
+export interface InstalledApplication {
+  project_id: string
+  login: string
+  secrets: Record<string, string>
+}

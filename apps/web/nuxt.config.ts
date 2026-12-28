@@ -1,3 +1,11 @@
+// Named by the API, in catalog.yaml, so the scan of the sources does not see them.
+const catalogIcons = [
+  'lucide:cylinder', 'lucide:mail-open', 'simple-icons:adminer', 'simple-icons:gitea',
+  'simple-icons:grafana', 'simple-icons:mariadb', 'simple-icons:meilisearch', 'simple-icons:metabase',
+  'simple-icons:mongodb', 'simple-icons:mysql', 'simple-icons:n8n', 'simple-icons:postgresql',
+  'simple-icons:rabbitmq', 'simple-icons:redis', 'simple-icons:uptimekuma', 'simple-icons:wordpress'
+]
+
 export default defineNuxtConfig({
   modules: ['@nuxt/eslint', '@nuxt/ui'],
   // SPA: the API serves the `nuxt generate` output, so there is no Node process in production.
@@ -12,5 +20,5 @@ export default defineNuxtConfig({
   eslint: { config: { stylistic: { commaDangle: 'never', braceStyle: '1tbs' } } },
   // The panel must work without internet access: system fonts, icons bundled at build time.
   fonts: { providers: { google: false, bunny: false, fontshare: false, fontsource: false } },
-  icon: { provider: 'none', clientBundle: { scan: { globInclude: ['app/**/*.{vue,ts}'] }, sizeLimitKb: 512 } }
+  icon: { provider: 'none', clientBundle: { icons: catalogIcons, scan: { globInclude: ['app/**/*.{vue,ts}'] }, sizeLimitKb: 512 } }
 })

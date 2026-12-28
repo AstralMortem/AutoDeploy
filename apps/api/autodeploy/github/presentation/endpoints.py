@@ -23,7 +23,7 @@ from autodeploy.github.core.application.queries import (
     ReadBlueprintQuery,
 )
 from autodeploy.github.core.domain.entities import InstallationID
-from autodeploy.github.presentation import compose, providers
+from autodeploy.github.presentation import catalog, compose, providers
 from autodeploy.github.presentation.blueprint import (
     Blueprint,
     BlueprintIn,
@@ -42,6 +42,7 @@ from autodeploy.resources.presentation.providers import get_providers
 from autodeploy.shared.presentation.http.schemas import Repository, download
 
 router = APIRouter(prefix="/github", tags=["github"])
+catalog_router = APIRouter(prefix="/catalog", tags=["catalog"])
 _user = [Depends(current_user)]
 _admin = [Depends(require_admin)]
 
@@ -193,3 +194,28 @@ async def webhook(
         body=bytes(body),
     )
     return {"accepted": await handler.handle(command)}
+
+
+@catalog_router.get("", dependencies=_user)
+def list_catalog() -> list[catalog.CatalogEntry]:
+    """Ready applications, from their official images."""
+    return catalog.list_entries()
+
+
+@catalog_router.post("/{entry}", status_code=202)
+async def install(
+    entry: str,
+    body: catalog.InstallIn,
+    user: CurrentUser,
+    create: providers.CreateFromBlueprint,
+    add: providers.ApplyBlueprint,
+) -> catalog.Installed:
+    """Create and deploy one, in an environment or in a project of its own."""
+    content, passwords, login = catalog.prepare(entry, body.name)
+    if body.environment_id:
+        project = await add.handle(
+            ApplyBlueprintCommand(EnvironmentID(body.environment_id), content, user.email, only_new=True)
+        )
+    else:
+        project = await create.handle(CreateFromBlueprintCommand(body.name, "", content, user.email))
+    return catalog.Installed(project_id=project.value, login=login, secrets=passwords)

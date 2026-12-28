@@ -134,6 +134,14 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
             @applied="refreshNuxtData()"
           />
           <UButton
+            v-if="!environment.preview_number"
+            icon="i-lucide-store"
+            label="From the catalog"
+            color="neutral"
+            variant="soft"
+            :to="`/catalog?environment=${environment.id}`"
+          />
+          <UButton
             icon="i-lucide-plus"
             label="New application"
             :to="`/applications/new?environment=${environment.id}`"

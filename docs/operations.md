@@ -52,6 +52,20 @@ The limits `BUILD_MEMORY_MB`, `BUILD_CPUS`, `BUILD_CONCURRENCY`, `BUILD_CACHE`, 
 `platform.env`. Memory and CPU of builds apply to a new build container:
 `docker rm -f buildx_buildkit_ad-builder0`.
 
+## Applications from the catalog
+
+**Catalog** installs PostgreSQL, Grafana, pgAdmin, Mailpit, Gitea, n8n, WordPress and others from their official images on Docker Hub,
+with volumes, a generated password and a deployment. The password is shown once; after that it is a secret of the application.
+
+- With an apps domain they get an address on the internet at once, like every application with a port. Some of them make the **first
+  visitor the administrator**. The catalog says so: open those right away.
+- The tag names a major version. Deploying again gets its newest fixes; for another major version change the image in the settings, and
+  read first how that application upgrades its data.
+- Databases from the catalog are ordinary applications. Other applications of the environment reach them by their name, the
+  internet does not. In a backup they are a copied volume, made while they run. Services under **Add service** are dumped properly, so
+  prefer those for data that matters.
+- To add one, describe it in `apps/api/autodeploy/github/presentation/catalog.yaml`: the format is that of `autodeploy.yaml`.
+
 ## Celery with the shared Redis
 
 Applications share one Redis and may only use keys with their own prefix, given as `REDIS_KEY_PREFIX`:
