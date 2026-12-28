@@ -53,7 +53,7 @@ const color = (percent: number) => percent > 90 ? 'error' : percent > 75 ? 'warn
     </div>
     <p
       v-if="server"
-      class="text-xs text-dimmed"
+      class="text-xs text-muted"
     >
       Up {{ formatDuration(server.uptime_seconds) }}, kernel {{ server.kernel }}
     </p>

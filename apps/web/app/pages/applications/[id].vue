@@ -1,24 +1,24 @@
 <script setup lang="ts">
-import type { Application, Deployment, Project } from '~/utils/types'
+import type { Application, Deployment } from '~/utils/types'
 
 const id = useRoute().params.id as string
 const { data: app, refresh, error } = await useApi<Application>(`/applications/${id}`)
 if (error.value) throw createError({ statusCode: 404, message: 'Application not found', fatal: true })
 usePolling(refresh, 5_000)
-const { data: project } = await useApi<Project>(`/projects/${app.value!.environment.project.id}`)
+const canEdit = await useCanEdit(app.value!.environment.project.id)
 
 const { pending, run } = useAction()
 const deploy = (ref?: string) => run(async () => {
   const created = await api<Deployment>(`/applications/${id}/deployments`, { method: 'POST', body: { ref } })
   await navigateTo(`/deployments/${created.id}`)
 })
-const control = (action: string) => run(() => api(`/applications/${id}/actions/${action}`, { method: 'POST' }), `${action} requested`)
+const control = (action: string, message: string) => run(() => api(`/applications/${id}/actions/${action}`, { method: 'POST' }), message)
 
 const controls = computed(() => [
-  { label: 'Restart', icon: 'i-lucide-rotate-cw', onSelect: () => control('restart') },
+  { label: 'Restart', icon: 'i-lucide-rotate-cw', onSelect: () => control('restart', 'Restart requested') },
   app.value!.stopped
-    ? { label: 'Start', icon: 'i-lucide-play', onSelect: () => control('start') }
-    : { label: 'Stop', icon: 'i-lucide-square', onSelect: () => control('stop') }
+    ? { label: 'Start', icon: 'i-lucide-play', onSelect: () => control('start', 'Start requested') }
+    : { label: 'Stop', icon: 'i-lucide-square', onSelect: () => control('stop', 'Stop requested') }
 ])
 
 const tabs = [
@@ -33,25 +33,22 @@ const tabs = [
   { label: 'Traces', slot: 'traces' as const },
   { label: 'Settings', slot: 'settings' as const }
 ]
+const tab = useTab(tabs)
 </script>
 
 <template>
-  <AppPage :title="app!.name">
-    <template #leading>
-      <UButton
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        icon="i-lucide-arrow-left"
-        :label="`${app!.environment.project.name} / ${app!.environment.name}`"
-        :to="`/projects/${app!.environment.project.id}?environment=${app!.environment.id}`"
-      />
-    </template>
+  <AppPage
+    :title="app!.name"
+    :back="{
+      label: `${app!.environment.project.name} / ${app!.environment.name}`,
+      to: `/projects/${app!.environment.project.id}?environment=${app!.environment.id}`
+    }"
+  >
     <template #trailing>
       <StatusBadge :status="app!.runtime_status" />
     </template>
     <template
-      v-if="project?.can_edit"
+      v-if="canEdit"
       #actions
     >
       <UDropdownMenu
@@ -80,24 +77,40 @@ const tabs = [
       </UFieldGroup>
     </template>
     <UTabs
+      v-model="tab"
       :items="tabs"
+      value-key="slot"
       variant="link"
-      :ui="{ list: 'overflow-x-auto overflow-y-hidden', trigger: 'shrink-0', content: 'pt-4' }"
     >
       <template #deployments>
-        <DeploymentTable :app-id="id" />
+        <DeploymentTable
+          :app-id="id"
+          :readonly="!canEdit"
+        />
       </template>
       <template #domains>
-        <DomainManager :app="app!" />
+        <DomainManager
+          :app="app!"
+          :readonly="!canEdit"
+        />
       </template>
       <template #variables>
-        <VariableEditor :app-id="id" />
+        <VariableEditor
+          :app-id="id"
+          :readonly="!canEdit"
+        />
       </template>
       <template #services>
-        <AppLinks :app="app!" />
+        <AppLinks
+          :app="app!"
+          :readonly="!canEdit"
+        />
       </template>
       <template #jobs>
-        <JobManager :app="app!" />
+        <JobManager
+          :app="app!"
+          :readonly="!canEdit"
+        />
       </template>
       <template #logs>
         <AppLogs :app-id="id" />
@@ -114,6 +127,7 @@ const tabs = [
       <template #settings>
         <AppSettings
           :app="app!"
+          :readonly="!canEdit"
           @saved="refresh()"
         />
       </template>

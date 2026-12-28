@@ -11,6 +11,7 @@ const modes = [{ label: 'Live', value: 'live' }, { label: 'History', value: 'his
       v-model="mode"
       :items="modes"
       :content="false"
+      color="neutral"
       size="sm"
       class="w-48"
     />

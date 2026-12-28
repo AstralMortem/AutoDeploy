@@ -8,6 +8,8 @@ if (error.value) throw createError({ statusCode: 404, message: 'Deployment not f
 const { pending, run } = useAction()
 const app = computed(() => deployment.value!.application)
 
+const canEdit = await useCanEdit(app.value.environment.project.id)
+
 const cancel = () => run(() => api(`/deployments/${id}/cancel`, { method: 'POST' }), 'Cancelling')
 const again = () => run(async () => {
   const created = await api<Deployment>(`/applications/${app.value.id}/deployments`, { method: 'POST' })
@@ -20,7 +22,10 @@ const again = () => run(async () => {
     <template #trailing>
       <StatusBadge :status="deployment!.status" />
     </template>
-    <template #actions>
+    <template
+      v-if="canEdit"
+      #actions
+    >
       <UButton
         v-if="isInProgress(deployment!.status)"
         color="error"

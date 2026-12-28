@@ -4,9 +4,9 @@ import type { AppConfig } from '~/utils/types'
 const state = defineModel<AppConfig>({ required: true })
 
 const sources = [
-  { label: 'GitHub repository', value: 'github', icon: 'i-simple-icons-github' },
-  { label: 'Public Git URL', value: 'git', icon: 'i-lucide-git-branch' },
-  { label: 'Prebuilt image', value: 'image', icon: 'i-lucide-package' }
+  { label: 'GitHub', value: 'github', icon: 'i-simple-icons-github' },
+  { label: 'Git URL', value: 'git', icon: 'i-lucide-git-branch' },
+  { label: 'Image', value: 'image', icon: 'i-lucide-package' }
 ]
 </script>
 

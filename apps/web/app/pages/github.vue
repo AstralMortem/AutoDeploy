@@ -88,10 +88,11 @@ const eventColumns = [
         description="GitHub sends events to this server, so it needs a public HTTPS address."
         :actions="[{ label: 'Open settings', to: '/settings' }]"
       />
-      <form
+      <UForm
         v-else-if="isAdmin"
+        :state="{ organization }"
         class="space-y-4"
-        @submit.prevent="connect"
+        @submit="connect"
       >
         <UFormField
           label="Organization"
@@ -109,7 +110,7 @@ const eventColumns = [
           label="Create GitHub App"
           :loading="pending"
         />
-      </form>
+      </UForm>
       <p v-else>
         Ask an administrator to connect it.
       </p>

@@ -2,7 +2,7 @@
 import type { JobRun } from '~/utils/types'
 
 /** The last runs of a job, and the output of one of them. */
-const props = defineProps<{ appId: string, name: string }>()
+const props = defineProps<{ appId: string, name: string, readonly?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { data: runs, refresh } = useApi<JobRun[]>(`/applications/${props.appId}/jobs/${props.name}/runs`)
@@ -60,7 +60,7 @@ const cancel = () => act(async () => {
           />
           <StatusBadge :status="current.status" />
           <UButton
-            v-if="current.in_progress"
+            v-if="current.in_progress && !readonly"
             color="error"
             variant="soft"
             label="Cancel"

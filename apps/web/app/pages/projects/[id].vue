@@ -67,6 +67,7 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
         v-model="selected"
         :items="tabs"
         :content="false"
+        color="neutral"
         aria-label="Environments"
       />
       <UPopover
@@ -80,9 +81,10 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
           label="Environment"
         />
         <template #content>
-          <form
+          <UForm
+            :state="{ name }"
             class="flex gap-2 p-3"
-            @submit.prevent="addEnvironment"
+            @submit="addEnvironment"
           >
             <UInput
               v-model="name"
@@ -98,7 +100,7 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
               label="Add"
               :loading="pending"
             />
-          </form>
+          </UForm>
         </template>
       </UPopover>
       <ConfirmButton
@@ -126,7 +128,7 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
     />
 
     <template v-if="environment">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-semibold text-highlighted">
           Applications in {{ environment.name }}
         </h2>
@@ -178,7 +180,7 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
         </template>
       </UTable>
 
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-semibold text-highlighted">
           Databases, caches and queues
         </h2>

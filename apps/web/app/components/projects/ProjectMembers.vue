@@ -61,10 +61,11 @@ async function remove(user: string) {
         </div>
       </template>
     </UTable>
-    <form
+    <UForm
       v-if="others.length"
       class="flex flex-wrap gap-2"
-      @submit.prevent="setLevel(state.user!, state.level)"
+      :state="state"
+      @submit="setLevel(state.user!, state.level)"
     >
       <USelect
         v-model="state.user"
@@ -86,6 +87,6 @@ async function remove(user: string) {
         :disabled="!state.user"
         :loading="pending"
       />
-    </form>
+    </UForm>
   </section>
 </template>

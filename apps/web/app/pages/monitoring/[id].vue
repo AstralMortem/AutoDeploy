@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
+import { ConfirmModal } from '#components'
 import type { Dashboard } from '~/utils/types'
 
 const route = useRoute()
@@ -19,11 +20,14 @@ const edit = () => draft.value = JSON.parse(JSON.stringify(dashboard.value))
 if (route.query.edit && isAdmin.value && !dashboard.value!.built_in) edit()
 
 const isDirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== JSON.stringify(dashboard.value))
-const leave = () => !isDirty.value || window.confirm('Leave without saving the changes?')
+const question = useOverlay().create(ConfirmModal, {
+  props: { title: 'Leave without saving?', description: 'The changes to this dashboard are lost.', confirmLabel: 'Leave' }
+})
+const leave = async () => !isDirty.value || !!await question.open()
 onBeforeRouteLeave(leave)
 useEventListener(window, 'beforeunload', event => isDirty.value && event.preventDefault())
-function cancel() {
-  if (leave()) draft.value = undefined
+async function cancel() {
+  if (await leave()) draft.value = undefined
 }
 
 const { pending, run } = useAction()
@@ -46,6 +50,7 @@ async function remove() {
         <UButton
           color="neutral"
           variant="ghost"
+          icon="i-lucide-x"
           label="Cancel"
           @click="cancel"
         />

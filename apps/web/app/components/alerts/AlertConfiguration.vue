@@ -142,11 +142,10 @@ const remove = async (channel: AlertChannel) => {
           label="Disk is almost full from"
           help="Percent, from 50 to 99"
         >
-          <UInput
-            v-model.number="state.disk_percent"
-            type="number"
-            min="50"
-            max="99"
+          <UInputNumber
+            v-model="state.disk_percent"
+            :min="50"
+            :max="99"
             required
             class="w-full"
           />

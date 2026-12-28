@@ -26,14 +26,19 @@ watch(open, () => typed.value = '')
     :title="title"
     :description="description"
   >
-    <UButton
-      color="error"
-      variant="soft"
-      size="sm"
-      :icon="icon ?? 'i-lucide-trash-2'"
-      :label="label"
-      :aria-label="label ?? title"
-    />
+    <UTooltip
+      :text="title"
+      :disabled="!!label"
+    >
+      <UButton
+        color="error"
+        :variant="label ? 'soft' : 'ghost'"
+        size="sm"
+        :icon="icon ?? 'i-lucide-trash-2'"
+        :label="label"
+        :aria-label="label ?? title"
+      />
+    </UTooltip>
     <template
       v-if="phrase"
       #body

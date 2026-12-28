@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Variable } from '~/utils/types'
 
-const props = defineProps<{ appId: string }>()
+const props = defineProps<{ appId: string, readonly?: boolean }>()
 const url = `/applications/${props.appId}/variables`
 const { data, refresh } = await useApi<Variable[]>(url)
 
@@ -32,9 +32,10 @@ async function importEnv() {
 </script>
 
 <template>
-  <form
+  <UForm
+    :state="rows"
     class="max-w-4xl space-y-3"
-    @submit.prevent="save"
+    @submit="save"
   >
     <p class="text-sm text-muted">
       Changes apply on the next deployment. Secret values are write-only.
@@ -43,12 +44,13 @@ async function importEnv() {
       v-if="!rows.length"
       icon="i-lucide-key-round"
       title="No variables"
-      description="Add them one by one or import a .env file."
+      :description="readonly ? undefined : 'Add them one by one or import a .env file.'"
     />
-    <div
+    <fieldset
       v-for="(row, index) in rows"
       :key="index"
-      class="flex flex-wrap items-center gap-2"
+      :disabled="readonly"
+      class="flex flex-wrap items-center gap-2 max-sm:pb-3"
     >
       <UInput
         v-model="row.name"
@@ -56,7 +58,7 @@ async function importEnv() {
         aria-label="Variable name"
         pattern="[A-Za-z_][A-Za-z0-9_]*"
         required
-        class="w-64 font-mono"
+        class="w-full font-mono sm:w-64"
       />
       <UInput
         v-model="row.value as string"
@@ -64,7 +66,7 @@ async function importEnv() {
         :placeholder="row.stored ? 'Stored. Type to replace' : 'value'"
         :aria-label="`Value of ${row.name || 'new variable'}`"
         autocomplete="off"
-        class="min-w-48 flex-1 font-mono"
+        class="w-full font-mono sm:w-auto sm:min-w-48 sm:flex-1"
       />
       <USwitch
         v-model="row.is_secret"
@@ -76,14 +78,18 @@ async function importEnv() {
         title="Also available while building: as a build argument, or as a secret mount if secret"
       />
       <UButton
+        v-if="!readonly"
         color="neutral"
         variant="ghost"
         icon="i-lucide-x"
         :aria-label="`Remove ${row.name || 'variable'}`"
         @click="rows.splice(index, 1)"
       />
-    </div>
-    <div class="flex gap-2">
+    </fieldset>
+    <div
+      v-if="!readonly"
+      class="flex flex-wrap gap-2"
+    >
       <UButton
         color="neutral"
         variant="soft"
@@ -132,5 +138,5 @@ async function importEnv() {
         :loading="pending"
       />
     </div>
-  </form>
+  </UForm>
 </template>

@@ -21,6 +21,7 @@ const groups = computed(() => {
         icon="i-lucide-search"
         placeholder="Search"
         aria-label="Search the catalog"
+        class="max-sm:w-44"
       />
     </template>
     <p class="text-sm text-muted">
@@ -54,6 +55,7 @@ const groups = computed(() => {
             <div class="flex items-center justify-between gap-2">
               <UButton
                 label="Install"
+                variant="soft"
                 :aria-label="`Install ${item.title}`"
                 @click="chosen = item"
               />

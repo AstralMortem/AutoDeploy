@@ -25,6 +25,7 @@ const empty = computed(() => status.value === 'open' ? 'No open errors' : `No ${
         v-model="status"
         :items="issueStatuses"
         :content="false"
+        color="neutral"
         size="sm"
         aria-label="Status"
       />
@@ -48,6 +49,7 @@ const empty = computed(() => status.value === 'open' ? 'No open errors' : `No ${
             :color="levelColor(row.original.level)"
             variant="subtle"
             size="sm"
+            class="capitalize"
             :label="row.original.level"
           />
           <div class="min-w-0">

@@ -28,9 +28,9 @@ const problems = (project: Project) => apps(project).filter(app => app.runtime_s
       variant="outline"
     >
       <div class="flex flex-wrap gap-2 text-sm text-muted">
-        <span>{{ project.environments.length }} environments</span>
+        <span>{{ formatCount(project.environments.length, 'environment') }}</span>
         <span>·</span>
-        <span>{{ apps(project).length }} applications</span>
+        <span>{{ formatCount(apps(project).length, 'application') }}</span>
         <UBadge
           v-if="problems(project)"
           color="error"

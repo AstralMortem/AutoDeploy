@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppJob, Application, JobStatus } from '~/utils/types'
 
-const props = defineProps<{ app: Application }>()
+const props = defineProps<{ app: Application, readonly?: boolean }>()
 const url = `/applications/${props.app.id}`
 const { data: jobs, refresh } = await useApi<JobStatus[]>(`${url}/jobs`)
 usePolling(refresh, 5_000)
@@ -41,6 +41,7 @@ const start = (name: string) => run(async () => {
         Commands that run next to the application, in the same image and with the same variables and volumes.
       </p>
       <UButton
+        v-if="!readonly"
         icon="i-lucide-plus"
         label="New job"
         @click="edited = 'new'"
@@ -84,6 +85,7 @@ const start = (name: string) => run(async () => {
       <template #actions-cell="{ row }">
         <div class="flex justify-end gap-2">
           <UButton
+            v-if="!readonly"
             color="neutral"
             variant="soft"
             size="sm"
@@ -100,19 +102,21 @@ const start = (name: string) => run(async () => {
             :aria-label="`Runs of ${row.original.name}`"
             @click="opened = row.original.name"
           />
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            icon="i-lucide-pencil"
-            :aria-label="`Edit ${row.original.name}`"
-            @click="edited = row.original"
-          />
-          <ConfirmButton
-            title="Delete job"
-            :description="`${row.original.name} does not run any more.`"
-            :action="() => remove(row.original.name)"
-          />
+          <template v-if="!readonly">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-pencil"
+              :aria-label="`Edit ${row.original.name}`"
+              @click="edited = row.original"
+            />
+            <ConfirmButton
+              title="Delete job"
+              :description="`${row.original.name} does not run any more.`"
+              :action="() => remove(row.original.name)"
+            />
+          </template>
         </div>
       </template>
     </UTable>
@@ -127,6 +131,7 @@ const start = (name: string) => run(async () => {
       v-if="opened"
       :app-id="app.id"
       :name="opened"
+      :readonly="readonly"
       @close="opened = undefined"
     />
   </div>

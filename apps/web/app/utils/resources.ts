@@ -9,8 +9,8 @@ export const resourceKinds: Record<ResourceKind, { label: string, icon: string, 
 }
 
 export function resourceUsage({ usage }: Resource): string {
-  if (usage.bytes !== undefined) return `${formatBytes(usage.bytes)}, ${usage.connections} connections`
-  if (usage.messages !== undefined) return `${usage.messages} messages`
+  if (usage.bytes !== undefined) return `${formatBytes(usage.bytes)}, ${formatCount(usage.connections ?? 0, 'connection')}`
+  if (usage.messages !== undefined) return formatCount(usage.messages, 'message')
   if (usage.service_bytes !== undefined) return `${formatBytes(usage.service_bytes)} in the whole service`
   return ''
 }

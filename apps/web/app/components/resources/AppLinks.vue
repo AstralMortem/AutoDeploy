@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Application, Resource, ResourceLink } from '~/utils/types'
 
-const props = defineProps<{ app: Application }>()
+const props = defineProps<{ app: Application, readonly?: boolean }>()
 const url = `/applications/${props.app.id}/links`
 const { data: links, refresh } = await useApi<ResourceLink[]>(url)
 const { data: resources } = await useApi<Resource[]>('/resources', { query: { environment_id: props.app.environment.id } })
@@ -37,7 +37,7 @@ async function toggle(resource: Resource, on: boolean) {
     >
       <USwitch
         :model-value="!!linkOf(resource)"
-        :disabled="pending"
+        :disabled="pending || readonly"
         :label="resource.name"
         :description="resourceKinds[resource.kind].label"
         @update:model-value="toggle(resource, $event)"
@@ -54,7 +54,7 @@ async function toggle(resource: Resource, on: boolean) {
           />
         </template>
         <USelect
-          v-else-if="resourceKinds[resource.kind].schemes.length > 1"
+          v-else-if="!readonly && resourceKinds[resource.kind].schemes.length > 1"
           v-model="schemes[resource.id]"
           :items="resourceKinds[resource.kind].schemes"
           :placeholder="`${resourceKinds[resource.kind].schemes[0]}://`"

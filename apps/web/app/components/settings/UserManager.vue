@@ -95,7 +95,7 @@ async function remove(user: User) {
       <template #role-cell="{ row }">
         <USelect
           :model-value="row.original.role"
-          :items="['member', 'admin']"
+          :items="[{ label: 'Member', value: 'member' }, { label: 'Administrator', value: 'admin' }]"
           size="sm"
           :aria-label="`Role of ${row.original.email}`"
           @update:model-value="setRole(row.original, $event as Role)"
@@ -105,12 +105,14 @@ async function remove(user: User) {
         {{ formatAgo(row.original.created_at) }}
       </template>
       <template #actions-cell="{ row }">
-        <ConfirmButton
-          v-if="row.original.id !== me?.id"
-          title="Remove user"
-          :description="`${row.original.email} is signed out and loses access.`"
-          :action="() => remove(row.original)"
-        />
+        <div class="flex justify-end">
+          <ConfirmButton
+            v-if="row.original.id !== me?.id"
+            title="Remove user"
+            :description="`${row.original.email} is signed out and loses access.`"
+            :action="() => remove(row.original)"
+          />
+        </div>
       </template>
     </UTable>
   </div>

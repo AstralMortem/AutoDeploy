@@ -4,9 +4,9 @@ import type { RepositoryRef } from '~/utils/types'
 const open = ref(false)
 const kind = ref('github')
 const kinds = [
-  { label: 'From GitHub', value: 'github', icon: 'i-simple-icons-github' },
+  { label: 'GitHub', value: 'github', icon: 'i-simple-icons-github' },
   { label: 'Empty', value: 'empty', icon: 'i-lucide-folder' },
-  { label: 'From Compose', value: 'compose', icon: 'i-lucide-container' }
+  { label: 'Compose', value: 'compose', icon: 'i-lucide-container' }
 ]
 const descriptions: Record<string, string> = {
   github: 'Everything the autodeploy.yaml of a repository describes, created and deployed.',
