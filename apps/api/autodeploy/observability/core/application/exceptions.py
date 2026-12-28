@@ -17,6 +17,7 @@ class ObservabilityErrorCode(StrEnum):
     INVALID_ENVELOPE = auto()
     ENVELOPE_TOO_LARGE = auto()
     TOO_MANY_ERRORS = auto()
+    INVALID_IMPORT = auto()
 
 
 class NotInstalled(Conflict):
@@ -69,3 +70,7 @@ class EnvelopeTooLarge(ApplicationError):
 
 class TooManyErrors(ApplicationError):
     code: StrEnum = ObservabilityErrorCode.TOO_MANY_ERRORS
+
+
+class InvalidImport(ApplicationError):
+    code: StrEnum = ObservabilityErrorCode.INVALID_IMPORT

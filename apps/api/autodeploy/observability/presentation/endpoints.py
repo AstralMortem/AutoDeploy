@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import TypeAdapter, ValidationError
 
@@ -30,7 +30,13 @@ from autodeploy.observability.core.application.queries import (
 )
 from autodeploy.observability.core.domain.enums import IssueStatus
 from autodeploy.observability.core.domain.ids import AlertRuleID, DashboardID, IssueID
-from autodeploy.observability.presentation import providers
+from autodeploy.observability.presentation import exchange, providers
+from autodeploy.observability.presentation.exchange import (
+    DashboardFormat,
+    ImportIn,
+    MonitoringImport,
+    RuleFormat,
+)
 from autodeploy.observability.presentation.schemas import (
     AlertRuleIn,
     AlertRules,
@@ -51,6 +57,7 @@ from autodeploy.observability.presentation.schemas import (
 )
 from autodeploy.projects.core.domain.ids import ApplicationID, EnvironmentID
 from autodeploy.shared.infrastructure.config import get_config
+from autodeploy.shared.presentation.http.schemas import download
 
 router = APIRouter(tags=["observability"], dependencies=[Depends(current_user)])
 
@@ -186,6 +193,16 @@ async def variable_values(dashboard_id: UUID, name: str, handler: providers.List
     return await handler.handle(ListValuesQuery(DashboardID(dashboard_id), name))
 
 
+@router.get("/dashboards/{dashboard_id}/export")
+async def export_dashboard(
+    dashboard_id: UUID, handler: providers.GetDashboard, format: DashboardFormat = "autodeploy"
+) -> Response:
+    """The dashboard as JSON for Grafana, or as a part of an autodeploy.yaml."""
+    dashboard = await handler.handle(GetDashboardQuery(DashboardID(dashboard_id)))
+    content = exchange.export_dashboard(dashboard, format)
+    return download(content, f"{dashboard.name}.{'json' if format == 'grafana' else 'yaml'}")
+
+
 @router.get("/errors")
 async def list_errors(
     handler: providers.ListIssues,
@@ -220,6 +237,21 @@ async def error_setup(application_id: UUID, handler: providers.GetErrorSetup) ->
 @router.get("/alerts/rules")
 async def list_alert_rules(handler: providers.ListAlertRules) -> AlertRules:
     return AlertRules.from_dto(await handler.handle(ListAlertRulesQuery()))
+
+
+@router.get("/alerts/rules/export")
+async def export_alert_rules(
+    handler: providers.ListAlertRules, format: RuleFormat = "autodeploy"
+) -> Response:
+    """All alert rules for Grafana or Prometheus, or as a part of an autodeploy.yaml."""
+    rules = (await handler.handle(ListAlertRulesQuery())).rules
+    return download(exchange.export_rules(rules, format), f"alerts-{format}.yaml")
+
+
+@router.post("/monitoring/convert")
+def convert_monitoring(body: ImportIn) -> MonitoringImport:
+    """Dashboards and alert rules of Grafana, and rule files of Prometheus or Loki, as ours. Saves nothing."""
+    return MonitoringImport.read(body.content)
 
 
 @router.post("/alerts/rules", status_code=204, dependencies=_admin)

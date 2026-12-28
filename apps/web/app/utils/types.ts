@@ -398,6 +398,16 @@ export interface AlertRule {
   breaches: { label: string, value: number, since: string, firing: boolean }[]
 }
 
+export type DashboardInput = Pick<Dashboard, 'name' | 'description' | 'content'>
+export type AlertRuleInput = Pick<AlertRule, 'name' | 'enabled' | 'content'>
+
+export interface MonitoringImport {
+  dashboards: DashboardInput[]
+  rules: AlertRuleInput[]
+  notes: string[]
+  yaml: string
+}
+
 export interface AlertChannel {
   id: string
   name: string

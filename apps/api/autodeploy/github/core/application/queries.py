@@ -1,8 +1,11 @@
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from autodeploy.github.core.domain.entities import Installation, InstallationID, WebhookEvent
+from autodeploy.observability.core.application.queries import AlertRuleDTO, DashboardResultDTO
 from autodeploy.projects.core.domain.ids import EnvironmentID
+from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.shared.core.application.queries import Query, QueryResultDTO
 
 
@@ -45,6 +48,40 @@ class GetEnvironmentContentQuery(Query):
 class EnvironmentContentDTO(QueryResultDTO):
     services: list[str]
     applications: dict[str, set[str]]  # the names of their variables
+
+
+@dataclass(slots=True, frozen=True)
+class ExportEnvironmentQuery(Query):
+    environment_id: EnvironmentID
+
+
+@dataclass(slots=True, frozen=True)
+class ExportedLink(QueryResultDTO):
+    service: str
+    variable: str
+    scheme: str
+
+
+@dataclass(slots=True, frozen=True)
+class ExportedApplication(QueryResultDTO):
+    name: str
+    config: dict[str, Any]
+    services: list[ExportedLink]
+    variables: dict[str, str]
+    secrets: list[str]  # only names
+    build_variables: list[str]
+    domains: list[str]
+
+
+@dataclass(slots=True, frozen=True)
+class ExportedEnvironmentDTO(QueryResultDTO):
+    project: str
+    environment: str
+    services: dict[str, ResourceKind]
+    applications: list[ExportedApplication]
+    # Of the project, with $project- where its name was.
+    dashboards: list[DashboardResultDTO]
+    rules: list[AlertRuleDTO]
 
 
 @dataclass(slots=True, frozen=True)

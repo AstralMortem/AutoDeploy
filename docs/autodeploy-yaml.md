@@ -150,6 +150,8 @@ a renamed one is a new one.
 
 ## Good to know
 
+- You need not write it by hand: it can be made from a `docker-compose.yml`, or exported from a project. See
+  [migration](migration.md).
 - **Never write a secret into the file.** Anyone who can read the repository can read it. List its name under `secrets`.
 - A push does not apply changes to the file. See the next section.
 - It is read from the branch you pick, and that branch is what the applications deploy.

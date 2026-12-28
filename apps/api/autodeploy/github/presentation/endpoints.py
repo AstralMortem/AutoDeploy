@@ -1,7 +1,7 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
 from autodeploy.github.core.application.commands import (
     ApplyBlueprintCommand,
@@ -14,6 +14,7 @@ from autodeploy.github.core.application.commands import (
 from autodeploy.github.core.application.exceptions import InvalidWebhook
 from autodeploy.github.core.application.handlers.blueprints import ReadBlueprintQueryHandler
 from autodeploy.github.core.application.queries import (
+    ExportEnvironmentQuery,
     GetEnvironmentContentQuery,
     GetGitHubStatusQuery,
     ListBranchesQuery,
@@ -22,7 +23,7 @@ from autodeploy.github.core.application.queries import (
     ReadBlueprintQuery,
 )
 from autodeploy.github.core.domain.entities import InstallationID
-from autodeploy.github.presentation import providers
+from autodeploy.github.presentation import compose, providers
 from autodeploy.github.presentation.blueprint import (
     Blueprint,
     BlueprintIn,
@@ -31,11 +32,14 @@ from autodeploy.github.presentation.blueprint import (
     ProjectFromBlueprint,
     RepositoryRef,
 )
+from autodeploy.github.presentation.compose import ComposeImport
 from autodeploy.github.presentation.schemas import CodeIn, CommitOut, GitHubStatus, Manifest, RepositoryOut
 from autodeploy.identity.core.domain.enums import Role
 from autodeploy.identity.presentation.security import CurrentUser, current_user, require_admin
+from autodeploy.observability.presentation.exchange import ImportIn
 from autodeploy.projects.core.domain.ids import EnvironmentID
-from autodeploy.shared.presentation.http.schemas import Repository
+from autodeploy.resources.presentation.providers import get_providers
+from autodeploy.shared.presentation.http.schemas import Repository, download
 
 router = APIRouter(prefix="/github", tags=["github"])
 _user = [Depends(current_user)]
@@ -147,6 +151,25 @@ async def apply_blueprint(
         created_by=user.email,
     )
     await handler.handle(command)
+
+
+@router.get("/environments/{environment_id}/export", dependencies=_user)
+async def export_environment(
+    environment_id: UUID,
+    handler: providers.ExportEnvironment,
+    format: Literal["autodeploy", "compose"] = "autodeploy",
+) -> Response:
+    """The environment as autodeploy.yaml or docker-compose.yml. Secrets are named, without their values."""
+    content = await handler.handle(ExportEnvironmentQuery(EnvironmentID(environment_id)))
+    if format == "compose":
+        return download(compose.export_compose(content), "docker-compose.yml")
+    return download(compose.export_blueprint(content, get_providers()), "autodeploy.yaml")
+
+
+@router.post("/convert/compose", dependencies=_user)
+def convert_compose(body: ImportIn) -> ComposeImport:
+    """A docker-compose.yml as autodeploy.yaml. Saves nothing: put the file into the repository."""
+    return compose.import_compose(body.content, get_providers())
 
 
 @router.post("/webhook", status_code=202)

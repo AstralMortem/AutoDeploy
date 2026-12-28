@@ -18,12 +18,18 @@ from autodeploy.github.core.application.handlers.app import InstallationQueries
 from autodeploy.github.core.application.ports import IGitHubUnitOfWork
 from autodeploy.github.core.application.queries import (
     EnvironmentContentDTO,
+    ExportedApplication,
+    ExportedEnvironmentDTO,
+    ExportedLink,
+    ExportEnvironmentQuery,
     GetEnvironmentContentQuery,
     ReadBlueprintQuery,
 )
 from autodeploy.networking.core.application.services import add_domain
+from autodeploy.observability.core.application.queries import AlertRuleDTO, DashboardResultDTO
 from autodeploy.observability.core.application.services import put_alert_rule, put_dashboard
 from autodeploy.observability.core.domain.alerts import RuleContent
+from autodeploy.observability.core.domain.enums import RuleStatus
 from autodeploy.observability.core.domain.value_objects import DashboardContent
 from autodeploy.projects.core.application.services import (
     create_application,
@@ -59,6 +65,16 @@ def _fill(project: Project, content: dict[str, Any]) -> dict[str, Any]:
     return filled
 
 
+def _unfill(project: Project, content: dict[str, Any]) -> dict[str, Any]:
+    """The other way round, so the file also works for a project with another name."""
+    prefix = project.service_prefix
+    if not prefix:
+        return content
+    text = re.sub(rf"(?<![\w-]){re.escape(prefix)}", "$project-", json.dumps(content))
+    result: dict[str, Any] = json.loads(text)
+    return result
+
+
 class ReadBlueprintQueryHandler(InstallationQueries, QueryHandler[ReadBlueprintQuery, bytes]):
     async def handle(self, query: ReadBlueprintQuery) -> bytes:
         repository = await self._repository(query.installation_id, query.repository)
@@ -82,6 +98,70 @@ class GetEnvironmentContentQueryHandler(QueryHandler[GetEnvironmentContentQuery,
                     for item in await self._uow.applications.list_in([environment.id])
                 },
             )
+
+
+class ExportEnvironmentQueryHandler(QueryHandler[ExportEnvironmentQuery, ExportedEnvironmentDTO]):
+    def __init__(self, uow: IGitHubUnitOfWork, cipher: ICipher) -> None:
+        self._uow = uow
+        self._cipher = cipher
+
+    async def handle(self, query: ExportEnvironmentQuery) -> ExportedEnvironmentDTO:
+        async with self._uow:
+            environment = await get_environment(self._uow.environments, query.environment_id)
+            project, own = environment.project, f"{environment.project.name}: "
+            resources = await self._uow.resources.list_in(environment.id)
+            applications = [
+                await self._application(application, resources)
+                for application in await self._uow.applications.list_in([environment.id])
+                if not application.deleting
+            ]
+            dashboards = [
+                replace(
+                    DashboardResultDTO.from_entity(item),
+                    name=item.name.removeprefix(own),
+                    content=DashboardContent.from_dict(_unfill(project, item.content.to_dict())),
+                )
+                for item in await self._uow.dashboards.list_all()
+                if item.name.startswith(own)
+            ]
+            rules = [
+                AlertRuleDTO(
+                    id=rule.id.value,
+                    name=rule.name.removeprefix(own),
+                    enabled=rule.enabled,
+                    content=RuleContent.from_dict(_unfill(project, rule.content.to_dict())),
+                    status=RuleStatus.UNKNOWN,
+                    error="",
+                    breaches=[],
+                )
+                for rule in await self._uow.alert_rules.list_all()
+                if rule.name.startswith(own)
+            ]
+        return ExportedEnvironmentDTO(
+            project=project.name,
+            environment=environment.name,
+            services={item.name: item.kind for item in resources},
+            applications=applications,
+            dashboards=dashboards,
+            rules=rules,
+        )
+
+    async def _application(self, application: Application, resources: list[Resource]) -> ExportedApplication:
+        variables = await self._uow.variables.list_for(application.id)
+        return ExportedApplication(
+            name=application.name,
+            config=application.config.to_dict(),
+            services=[
+                ExportedLink(resource.name, link.variable, link.scheme)
+                for resource in resources
+                for link in resource.links
+                if link.application == application
+            ],
+            variables={row.name: self._cipher.decrypt(row.value) for row in variables if not row.is_secret},
+            secrets=[row.name for row in variables if row.is_secret],
+            build_variables=[row.name for row in variables if row.is_build],
+            domains=[domain.hostname for domain in await self._uow.domains.list_for(application.id)],
+        )
 
 
 class _BlueprintWork:

@@ -8,7 +8,10 @@ const { data: status } = await useApi<ObservabilityStatus>('/observability', { k
 <template>
   <AppPage title="Monitoring">
     <template #actions>
-      <DashboardForm v-if="isAdmin && status?.enabled" />
+      <template v-if="isAdmin && status?.enabled">
+        <ImportMonitoring />
+        <DashboardForm />
+      </template>
     </template>
     <TelemetryGate>
       <DashboardGrid />

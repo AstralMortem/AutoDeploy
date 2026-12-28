@@ -13,6 +13,7 @@ from autodeploy.github.core.application.handlers.app import (
 from autodeploy.github.core.application.handlers.blueprints import (
     ApplyBlueprintCommandHandler,
     CreateFromBlueprintCommandHandler,
+    ExportEnvironmentQueryHandler,
     GetEnvironmentContentQueryHandler,
     ReadBlueprintQueryHandler,
 )
@@ -63,6 +64,10 @@ ApplyBlueprint = Annotated[
 ]
 GetEnvironmentContent = Annotated[
     GetEnvironmentContentQueryHandler, provide(lambda: GetEnvironmentContentQueryHandler(SAUnitOfWork()))
+]
+ExportEnvironment = Annotated[
+    ExportEnvironmentQueryHandler,
+    provide(lambda: ExportEnvironmentQueryHandler(SAUnitOfWork(), get_cipher())),
 ]
 ReceiveWebhook = Annotated[
     ReceiveWebhookCommandHandler,
