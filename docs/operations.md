@@ -6,7 +6,7 @@ Ubuntu or Debian, x86-64 or arm64, 1 GB of memory (2 GB with the shared services
 and 10 GB of free disk.
 
 ```bash
-git clone <this repository> && cd AutoDeploy
+git clone https://github.com/AstralMortem/AutoDeploy.git && cd AutoDeploy
 sudo ./scripts/install.sh                                              # asks what to install
 sudo PROFILE=minimal ./scripts/install.sh                              # platform only
 sudo PROFILE=full ./scripts/install.sh                                 # everything, whatever the memory

@@ -22,6 +22,7 @@ work. Phases 0 to 9 were built that way.
 behind protocols, and import rules checked by a tool. See
 [architecture.md](architecture.md#backend-modules-appsapiautodeploy).
 Chosen simplifications:
+
 - One `SAUnitOfWork` for all modules. Deploying, previews and backups change several modules in one
   transaction; each module still declares only the repositories it needs.
 - No event bus: modules call each other's `core/application/services.py` in the same transaction.

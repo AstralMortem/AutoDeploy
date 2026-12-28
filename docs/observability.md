@@ -1,7 +1,7 @@
 # Observability
 
 Logs, metrics, traces and profiles of every application, without changes to the application's settings. The
-stack is in [`observability/`](../observability) and runs as its own compose project, `autodeploy-observability`,
+stack is in [`observability/`](https://github.com/AstralMortem/AutoDeploy/tree/main/observability) and runs as its own compose project, `autodeploy-observability`,
 so the platform keeps working when it does not. It came from the repository `AstralMortem-Org/observability`
 (commit `4854c51`), which AutoDeploy no longer needs.
 

@@ -1,0 +1,21 @@
+name: Documentation
+on: workflow_dispatch # only by hand: Actions > Documentation > Run workflow
+permissions: { contents: read }
+concurrency: { group: pages }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: make docs
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy
