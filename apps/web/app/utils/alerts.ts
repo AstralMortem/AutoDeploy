@@ -27,7 +27,7 @@ export const newRuleContent = (): RuleContent => ({
   expression: '', threshold: 0, source: 'prometheus', above: true, minutes: 5, severity: 'warning', unit: 'number', description: ''
 })
 
-export function describeRule({ content }: AlertRule): string {
+export function describeRule({ content }: Pick<AlertRule, 'content'>): string {
   const duration = content.minutes ? ` for ${content.minutes} min` : ''
   if (content.unit === 'state') return `${content.above ? 'Up' : 'Down'}${duration}`
   return `${content.above ? 'Above' : 'Below'} ${formatUnit(content.threshold, content.unit)}${duration}`

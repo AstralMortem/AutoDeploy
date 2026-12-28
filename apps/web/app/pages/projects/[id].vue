@@ -122,7 +122,11 @@ const columns = [{ accessorKey: 'name', header: 'Application' }, { id: 'status',
         <h2 class="font-semibold text-highlighted">
           Applications in {{ environment.name }}
         </h2>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+          <ExportMenu
+            :url="`/github/environments/${environment.id}/export`"
+            :formats="[{ label: 'autodeploy.yaml', value: 'autodeploy' }, { label: 'docker-compose.yml', value: 'compose' }]"
+          />
           <ApplyBlueprint
             v-if="!environment.preview_number"
             :key="environment.id"

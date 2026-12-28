@@ -5,8 +5,14 @@ const open = ref(false)
 const kind = ref('github')
 const kinds = [
   { label: 'From GitHub', value: 'github', icon: 'i-simple-icons-github' },
-  { label: 'Empty', value: 'empty', icon: 'i-lucide-folder' }
+  { label: 'Empty', value: 'empty', icon: 'i-lucide-folder' },
+  { label: 'From Compose', value: 'compose', icon: 'i-lucide-container' }
 ]
+const descriptions: Record<string, string> = {
+  github: 'Everything the autodeploy.yaml of a repository describes, created and deployed.',
+  empty: 'Starts with a production environment.',
+  compose: 'Turns a docker-compose.yml into an autodeploy.yaml for your repository.'
+}
 const state = reactive({ name: '', description: '' })
 const { pending, run } = useAction()
 
@@ -33,25 +39,28 @@ function submit() {
   <UModal
     v-model:open="open"
     title="New project"
-    :description="kind === 'github' ? 'Everything the autodeploy.yaml of a repository describes, created and deployed.' : 'Starts with a production environment.'"
+    :description="descriptions[kind]"
   >
     <UButton
       icon="i-lucide-plus"
       label="New project"
     />
     <template #body>
+      <UTabs
+        v-model="kind"
+        :items="kinds"
+        :content="false"
+        color="neutral"
+        aria-label="Start from"
+        class="mb-4"
+      />
+      <ComposeConverter v-if="kind === 'compose'" />
       <UForm
+        v-else
         :state="state"
         class="space-y-4"
         @submit="submit"
       >
-        <UTabs
-          v-model="kind"
-          :items="kinds"
-          :content="false"
-          color="neutral"
-          aria-label="Start from"
-        />
         <BlueprintFields
           v-if="kind === 'github'"
           v-model:repository="repository"

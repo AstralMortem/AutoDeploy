@@ -104,6 +104,7 @@ Celery needs one extra setting with the shared Redis: see [Celery with the share
 | Use the API, or connect an AI assistant | **Account > API tokens**, then see [API and MCP](docs/integrations.md) |
 | Back up now | `sudo ./scripts/backup.sh` |
 | Upgrade | `sudo ./scripts/upgrade.sh` |
+| Move here from another platform | [Migration](docs/migration.md) |
 | Move to a new server | [Restore a whole server](docs/operations.md#backups) |
 | Remove everything | [Uninstall](docs/operations.md#uninstall) |
 
@@ -163,6 +164,7 @@ environment has its own network, so projects cannot reach each other.
 | Read | To learn |
 |---|---|
 | [autodeploy.yaml](docs/autodeploy-yaml.md) | describing a project in its repository |
+| [Migration](docs/migration.md) | import from Docker Compose, Grafana and Prometheus, and export |
 | [API and MCP](docs/integrations.md) | tokens, deploying from CI, connecting AI assistants |
 | [Operations](docs/operations.md) | install options, backups, upgrades, troubleshooting |
 | [Security](docs/security.md) | what is protected, and the known limits |

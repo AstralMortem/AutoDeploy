@@ -38,7 +38,7 @@ no destructive cleanup without a dependency check.
 | 18 Grafana and GlitchTip removed; friendlier scripts | `phase/18-remove-grafana` | done (install, upgrade, backup, restore and uninstall ran as root in an Ubuntu container against a real Docker; not on a server, and installing Docker itself was not tried) |
 | 19 Dashboards and alerts in `autodeploy.yaml` | `phase/19-monitoring-in-yaml` | done (not yet tried against real GitHub) |
 | 20 API tokens and MCP server | `phase/20-api-tokens-mcp` | done (tried with Claude Code against the production image; not on a server or behind HTTPS) |
-| 21 Import and export: Grafana, Prometheus rules, Docker Compose | `phase/21-import-export` | in progress |
+| 21 Import and export: Grafana, Prometheus rules, Docker Compose | `phase/21-import-export` | done |
 
 ## What changed from the original plan, and why
 

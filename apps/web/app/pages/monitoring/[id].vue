@@ -57,7 +57,12 @@ async function remove() {
           @click="save"
         />
       </template>
-      <template v-else-if="isAdmin">
+      <ExportMenu
+        v-else
+        :url="`/dashboards/${id}/export`"
+        :formats="[{ label: 'For Grafana (JSON)', value: 'grafana' }, { label: 'autodeploy.yaml', value: 'autodeploy' }]"
+      />
+      <template v-if="!draft && isAdmin">
         <DashboardForm :source="dashboard!" />
         <template v-if="!dashboard!.built_in">
           <ConfirmButton

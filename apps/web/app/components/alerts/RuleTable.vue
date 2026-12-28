@@ -32,12 +32,20 @@ const remove = async (rule: AlertRule) => {
       <p class="text-sm text-muted">
         Checked every minute{{ data?.checked_at ? `, last ${formatAgo(data.checked_at)}` : '' }}.
       </p>
-      <UButton
-        v-if="isAdmin"
-        icon="i-lucide-plus"
-        label="New rule"
-        @click="edited = 'new'"
-      />
+      <div class="flex flex-wrap gap-2">
+        <ExportMenu
+          url="/alerts/rules/export"
+          :formats="[{ label: 'For Grafana', value: 'grafana' }, { label: 'For Prometheus', value: 'prometheus' }, { label: 'autodeploy.yaml', value: 'autodeploy' }]"
+        />
+        <template v-if="isAdmin">
+          <ImportMonitoring />
+          <UButton
+            icon="i-lucide-plus"
+            label="New rule"
+            @click="edited = 'new'"
+          />
+        </template>
+      </div>
     </div>
     <UAlert
       v-if="error || isLate"
