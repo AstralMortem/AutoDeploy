@@ -4,6 +4,7 @@ from datetime import datetime
 from autodeploy.operations.core.domain.enums import ChannelKind, EventLevel
 from autodeploy.operations.core.domain.ids import ChannelID
 from autodeploy.operations.core.domain.settings import BackupSettings
+from autodeploy.resources.core.domain.ids import ResourceID
 from autodeploy.shared.core.application.commands import Command, CommandResultDTO
 
 
@@ -141,3 +142,15 @@ class RecoverServerCommand(Command):
 class RecoveryResultDTO(CommandResultDTO):
     services: int
     applications: int
+
+
+@dataclass(slots=True, frozen=True)
+class RequestCopyCommand(Command):
+    resource_id: ResourceID
+    url: str = field(repr=False)
+
+
+@dataclass(slots=True, frozen=True)
+class CopyDatabaseCommand(Command):
+    resource_id: ResourceID
+    url: str = field(repr=False)

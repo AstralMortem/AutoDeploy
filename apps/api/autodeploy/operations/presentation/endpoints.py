@@ -7,6 +7,7 @@ from autodeploy.identity.presentation.security import current_user, require_admi
 from autodeploy.operations.core.application.commands import (
     DeleteChannelCommand,
     DisconnectRemoteBackupsCommand,
+    RequestCopyCommand,
     RequestFetchBackupCommand,
     StartBackupCommand,
     TestChannelCommand,
@@ -26,10 +27,12 @@ from autodeploy.operations.presentation.schemas import (
     BackupSettings,
     BackupStatus,
     ChannelIn,
+    CopyIn,
     EventOut,
     RemoteBackupsIn,
     RestoreIn,
 )
+from autodeploy.resources.core.domain.ids import ResourceID
 
 router = APIRouter(tags=["operations"], dependencies=[Depends(current_user)])
 admin = APIRouter(tags=["operations"], dependencies=[Depends(require_admin)])
@@ -48,6 +51,12 @@ async def list_events(
 @admin.get("/audit")
 async def list_audit(handler: providers.ListAudit, limit: Limit = 200) -> list[AuditOut]:
     return [AuditOut.from_dto(entry) for entry in await handler.handle(ListAuditQuery(limit))]
+
+
+@router.post("/resources/{resource_id}/copy", status_code=202)
+async def copy_database(resource_id: UUID, body: CopyIn, handler: providers.RequestCopy) -> None:
+    """Replace the content of a database with that of one on another server. An event tells the end."""
+    await handler.handle(RequestCopyCommand(ResourceID(resource_id), body.url))
 
 
 @admin.get("/backups")

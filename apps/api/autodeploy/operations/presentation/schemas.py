@@ -153,3 +153,7 @@ class ChannelIn(BaseModel):
             chat_id=self.chat_id if self.kind is ChannelKind.TELEGRAM else "",
             min_level=self.min_level,
         )
+
+
+class CopyIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2000, repr=False)

@@ -1,4 +1,5 @@
 import asyncio
+import os
 from pathlib import Path
 from typing import IO
 
@@ -6,7 +7,10 @@ from autodeploy.shared.core.application.exceptions import UpstreamFailed
 
 
 async def run(
-    *command: str, stdin: IO[bytes] | bytes | None = None, stdout: IO[bytes] | None = None
+    *command: str,
+    stdin: IO[bytes] | bytes | None = None,
+    stdout: IO[bytes] | None = None,
+    env: dict[str, str] | None = None,
 ) -> bytes:
     """Returns the output, unless it goes to a file."""
     process = await asyncio.create_subprocess_exec(
@@ -14,6 +18,7 @@ async def run(
         stdin=asyncio.subprocess.PIPE if isinstance(stdin, bytes) else stdin or asyncio.subprocess.DEVNULL,
         stdout=stdout or asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        env={**os.environ, **env} if env else None,
     )
     try:
         output, errors = await process.communicate(stdin if isinstance(stdin, bytes) else None)

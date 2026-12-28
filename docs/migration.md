@@ -33,14 +33,19 @@ Whether a value is secret is guessed from its name and form. Look through `varia
 
 ## Data
 
-Data is not copied for you. For Postgres, stop the application, copy the address of the new database from the project, and on the new
-server run:
+Create the Postgres, MySQL or MongoDB service, stop the application on the old server so that nothing new is written there, and
+use **Copy data from another server** next to the service. It takes the address of the old database, with its password.
 
-```bash
-pg_dump --no-owner --no-acl "$OLD_URL" | docker exec -i ad-postgres psql -v ON_ERROR_STOP=1 "$NEW_URL"
-```
+- Everything in the new database is replaced, but only after the dump was loaded once as a trial. When it fails, the event says
+  why, and the data is as before.
+- The old server must accept connections from this one. For a database on this server that publishes its port on all addresses, the
+  host is `host.docker.internal`.
+- There must be room on the disk for the dump, and in between for a second copy of the database.
+- The new owner of everything is the user of the service. Rights of other users, events of MySQL and Postgres extensions that only
+  an administrator may create are not copied; such an extension makes the copy fail.
+- MariaDB can be copied into MySQL as long as it uses nothing that MySQL lacks.
 
-The address must start with `postgresql://`, without `+asyncpg`.
+Volumes, and the content of Redis and RabbitMQ, are not copied.
 
 ## Dashboards and alerts
 

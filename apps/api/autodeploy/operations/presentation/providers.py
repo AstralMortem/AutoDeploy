@@ -9,6 +9,7 @@ from autodeploy.operations.core.application.handlers.backups import (
     SaveRemoteBackupsCommandHandler,
     StartBackupCommandHandler,
 )
+from autodeploy.operations.core.application.handlers.copies import RequestCopyCommandHandler
 from autodeploy.operations.core.application.handlers.history import (
     ListAuditQueryHandler,
     ListEventsQueryHandler,
@@ -64,4 +65,7 @@ DeleteChannel = Annotated[
 TestChannel = Annotated[
     TestChannelCommandHandler,
     provide(lambda: TestChannelCommandHandler(SAUnitOfWork(), HttpNotifier(), get_cipher())),
+]
+RequestCopy = Annotated[
+    RequestCopyCommandHandler, provide(lambda: RequestCopyCommandHandler(SAUnitOfWork(), get_cipher()))
 ]
