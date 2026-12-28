@@ -1,4 +1,4 @@
-.PHONY: check scripts test-db test-services test format types boundaries observability migration web-check web-lint web-types
+.PHONY: docs docs-serve check scripts test-db test-services test format types boundaries observability migration web-check web-lint web-types
 TEST_DB := postgresql+asyncpg://postgres:test@127.0.0.1:55432/postgres
 KEY := AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
@@ -55,3 +55,11 @@ web-types:
 	cd apps/web && pnpm typecheck
 
 web-check: web-lint web-types ## make -j web-check
+
+MKDOCS := uvx --from mkdocs==1.6.1 --with mkdocs-material==9.8.3 mkdocs
+
+docs: ## The documentation as a website in site/
+	$(MKDOCS) build --strict
+
+docs-serve:
+	$(MKDOCS) serve -a 127.0.0.1:8001

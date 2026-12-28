@@ -1,0 +1,60 @@
+site_name: AutoDeploy
+site_description: Your own small Heroku or Railway on one Linux server
+site_url: https://astralmortem.github.io/AutoDeploy/
+repo_url: https://github.com/AstralMortem/AutoDeploy
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  font: false # no requests to Google
+  icon: { logo: material/hexagon-outline, repo: fontawesome/brands/github }
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - content.action.edit
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      toggle: { icon: material/weather-night, name: Dark }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      toggle: { icon: material/weather-sunny, name: Light }
+
+nav:
+  - Home: index.md
+  - Start:
+      - Getting started: getting-started.md
+      - Try it on your computer: local.md
+      - Common tasks: tasks.md
+  - Use:
+      - autodeploy.yaml: autodeploy-yaml.md
+      - Migration: migration.md
+      - Observability: observability.md
+      - API and MCP: integrations.md
+  - Run a server:
+      - Operations: operations.md
+      - Security: security.md
+  - Development:
+      - Develop AutoDeploy: development.md
+      - Architecture: architecture.md
+      - Decisions: adr.md
+      - Plan and progress: PLAN.md
+
+markdown_extensions:
+  - tables
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify { kwds: { case: lower } } # the same links as on GitHub
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - { name: mermaid, class: mermaid, format: !!python/name:pymdownx.superfences.fence_code_format }
+
+validation:
+  nav: { omitted_files: warn }
+  links: { anchors: warn, unrecognized_links: warn }
