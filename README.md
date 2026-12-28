@@ -7,7 +7,7 @@ AutoDeploy builds it, runs it in Docker, gives it a domain with HTTPS and deploy
 
 - Deployments from GitHub, any public Git URL or a ready-made image, with live logs and one-click rollback
 - One file in your repository, [`autodeploy.yaml`](docs/autodeploy-yaml.md), that sets up a whole project
-- PostgreSQL, Redis and RabbitMQ in one click; the connection URL is handed to your application
+- PostgreSQL, MySQL, MongoDB, Redis and RabbitMQ in one click; the connection URL is handed to your application
 - Domains with automatic HTTPS, and optional Cloudflare DNS
 - A temporary copy of your environment for every pull request
 - An API with tokens for scripts and CI, and an [MCP server](docs/integrations.md) for AI assistants
@@ -157,7 +157,7 @@ flowchart LR
   A --> D[(Platform database<br/>and job queue)]
   W[Worker] --> D
   W -->|builds, starts, stops| C
-  C --> S[(Shared PostgreSQL,<br/>Redis, RabbitMQ)]
+  C --> S[(Shared PostgreSQL,<br/>Redis, RabbitMQ,<br/>MySQL, MongoDB)]
 ```
 
 The API only records what should happen. The worker does it, and is the only part that can control Docker. Every

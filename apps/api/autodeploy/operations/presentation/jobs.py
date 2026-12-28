@@ -33,8 +33,7 @@ from autodeploy.operations.infrastructure.backups import DiskBackupStore
 from autodeploy.operations.infrastructure.certificates import TraefikCertificateProbe
 from autodeploy.operations.infrastructure.notifier import HttpNotifier
 from autodeploy.operations.infrastructure.remote_backups import open_remote
-from autodeploy.resources.core.domain.enums import ResourceKind
-from autodeploy.resources.presentation.providers import get_providers
+from autodeploy.resources.presentation.providers import get_databases, get_providers
 from autodeploy.runtime.presentation.worker_providers import get_engine
 from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.infrastructure.crypto import get_cipher
@@ -44,9 +43,7 @@ from autodeploy.unit_of_work import SAUnitOfWork
 
 def get_backup_store() -> DiskBackupStore:
     config = get_config()
-    return DiskBackupStore(
-        config.home_dir, config.database_url, get_providers()[ResourceKind.POSTGRES].container
-    )
+    return DiskBackupStore(config.home_dir, config.database_url, get_databases())
 
 
 @job("backup.run")

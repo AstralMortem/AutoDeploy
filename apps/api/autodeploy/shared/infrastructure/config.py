@@ -24,6 +24,8 @@ class Config(BaseSettings):
     postgres_admin_url: SecretStr = SecretStr("")
     redis_admin_url: SecretStr = SecretStr("")
     rabbitmq_admin_url: SecretStr = SecretStr("")
+    mysql_container: str = "ad-mysql"
+    mongodb_container: str = "ad-mongodb"
     # Limits of the shared BuildKit container. Memory and CPU apply when it is created.
     build_concurrency: int = 1
     build_memory_mb: int = 2048

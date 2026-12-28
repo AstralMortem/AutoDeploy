@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.shared.core.domain.settings import SettingsDocument
 
 
@@ -17,3 +18,6 @@ class ServicesStatus(SettingsDocument):
     KEY = "services"
 
     services: dict[str, ServiceStatus]
+
+    def of(self, kind: ResourceKind) -> ServiceStatus:
+        return self.services.get(kind, ServiceStatus())  # reported before this kind existed

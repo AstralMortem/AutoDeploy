@@ -9,7 +9,12 @@ test-db: ## Throwaway Postgres for tests, kept in memory
 
 check: test format types boundaries ## Everything for the backend: make -j check
 
-test-services: ## Throwaway Redis, RabbitMQ and S3 storage
+test-services: ## Throwaway Redis, RabbitMQ, MySQL, MongoDB and S3 storage
+	docker start ad-test-mysql 2>/dev/null || docker run -d --name ad-test-mysql --tmpfs /var/lib/mysql \
+	  -e MYSQL_ROOT_PASSWORD=test -e MYSQL_ROOT_HOST=localhost mysql:8.4 \
+	  mysqld --performance-schema=OFF --skip-log-bin --skip-name-resolve --mysqlx=OFF
+	docker start ad-test-mongodb 2>/dev/null || docker run -d --name ad-test-mongodb --tmpfs /data/db \
+	  -e MONGO_INITDB_ROOT_USERNAME=root -e MONGO_INITDB_ROOT_PASSWORD=test mongo:8 --wiredTigerCacheSizeGB 0.25
 	docker start ad-test-s3 2>/dev/null || docker run -d --name ad-test-s3 -p 127.0.0.1:57070:7070 --tmpfs /data \
 	  -e ROOT_ACCESS_KEY=test -e ROOT_SECRET_KEY=test-secret versity/versitygw:v1.12.0 posix /data
 	docker start ad-test-redis ad-test-rabbitmq 2>/dev/null || { \
@@ -17,6 +22,8 @@ test-services: ## Throwaway Redis, RabbitMQ and S3 storage
 	    'echo "user default on >test ~* &* +@all" > /data/users.acl; chown redis /data/users.acl; exec docker-entrypoint.sh redis-server --aclfile /data/users.acl' && \
 	  docker run -d --name ad-test-rabbitmq -e RABBITMQ_DEFAULT_PASS=test -e RABBITMQ_DEFAULT_USER=admin \
 	    -p 127.0.0.1:55673:15672 -p 127.0.0.1:55672:5672 rabbitmq:4.3-management-alpine; }
+	until docker exec ad-test-mysql mysqladmin ping -h 127.0.0.1 --silent >/dev/null 2>&1; do sleep 1; done
+	until docker exec ad-test-mongodb mongosh --quiet -u root -p test --eval 0 >/dev/null 2>&1; do sleep 1; done
 	until curl -sfu admin:test http://127.0.0.1:55673/api/health/checks/local-alarms >/dev/null; do sleep 1; done
 
 test: test-db test-services ## All backend tests, including those that need Docker

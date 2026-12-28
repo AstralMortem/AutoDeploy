@@ -1,6 +1,9 @@
-"""Provisioning against real Postgres, Redis and RabbitMQ (make test-services)."""
+"""Provisioning against the real services (make test-services)."""
 
+import gzip
+import subprocess
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,8 +15,10 @@ from redis.exceptions import NoPermissionError
 
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.resources.core.application.services import linked_variables
+from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.resources.core.domain.settings import ServicesStatus, ServiceStatus
-from autodeploy.resources.infrastructure.providers import get_providers
+from autodeploy.resources.infrastructure.providers import get_databases, get_providers
+from autodeploy.shared.core.application.exceptions import UpstreamFailed
 from autodeploy.shared.infrastructure.crypto import get_cipher
 from autodeploy.shared.infrastructure.db.session import session_scope
 from autodeploy.shared.infrastructure.db.settings import SASettingsStore
@@ -25,6 +30,12 @@ HOSTS = {
     "@redis:6379": "@127.0.0.1:56379",
     "@rabbitmq:5672": "@127.0.0.1:55672",
 }
+
+
+def inside(container: str, *command: str) -> str:
+    result = subprocess.run(["docker", "exec", container, *command], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr + result.stdout
+    return result.stdout
 
 
 def reachable(url: str) -> str:
@@ -85,11 +96,92 @@ async def test_resources_are_isolated(pair: tuple[str, list[dict[str, str]], lis
             ):
                 with pytest.raises(NoPermissionError):
                     await client.execute_command(*command)
+    elif kind == "mysql":
+        url = "mysql://{0}:secret@mysql:3306/{0}"
+        assert mine == {"DATABASE_URL": url.format(my_name)}
+
+        def mysql(statement: str, password: str = "secret") -> str:
+            login = ("mysql", "-h127.0.0.1", f"-u{my_name}", f"-p{password}", "-N", "-e", statement)
+            return inside("ad-test-mysql", *login)
+
+        mysql(f"CREATE TABLE {my_name}.t (id int)")
+        assert mysql("SHOW DATABASES").split() == ["information_schema", "performance_schema", my_name]
+        for statement in (
+            f"CREATE TABLE {other_name}.t (id int)",
+            "CREATE USER evil",
+            "SHOW GRANTS FOR root",
+        ):
+            with pytest.raises(AssertionError, match="denied"):
+                mysql(statement)
+        with pytest.raises(AssertionError, match="denied"):
+            mysql("SELECT 1", password="first")
+        with pytest.raises(AssertionError, match="denied"):  # the administrator over the network
+            inside("ad-test-mysql", "mysql", "-h127.0.0.1", "-uroot", "-ptest", "-e", "SELECT 1")
+    elif kind == "mongodb":
+
+        def mongo(script: str, password: str = "secret") -> str:
+            url = mine["MONGODB_URL"].replace("@mongodb:", "@127.0.0.1:").replace(":secret@", f":{password}@")
+            return inside("ad-test-mongodb", "mongosh", "--quiet", url, "--eval", script)
+
+        mongo("db.t.insertOne({a: 1}); db.t.createIndex({a: 1})")
+        for script in (
+            f"db.getSiblingDB('{other_name}').t.insertOne({{a: 1}})",
+            "db.adminCommand({listDatabases: 1, authorizedDatabases: false})",
+            "db.createUser({user: 'evil', pwd: 'evil', roles: []})",
+        ):
+            with pytest.raises(AssertionError, match=r"not authorized|Insufficient permissions"):
+                mongo(script)
+        with pytest.raises(AssertionError, match="Authentication failed"):
+            mongo("1", password="first")
     else:
         async with httpx.AsyncClient(base_url="http://127.0.0.1:55673/api", auth=("admin", "test")) as http:
             permissions = (await http.get(f"/users/{my_name}/permissions")).json()
             assert [p["vhost"] for p in permissions] == [my_name]
             assert (await http.get(f"/users/{my_name}")).json()["tags"] == []
+
+
+@pytest.mark.parametrize("kind", [ResourceKind.MYSQL, ResourceKind.MONGODB])
+async def test_databases_are_dumped_and_restored(kind: ResourceKind, tmp_path: Path) -> None:
+    database, name = get_databases()[kind], f"r_{uuid4().hex[-12:]}"
+    await database.provision(name, "secret")
+
+    def ask(statement: str) -> str:
+        if kind is ResourceKind.MYSQL:
+            login = ("mysql", "-h127.0.0.1", f"-u{name}", "-psecret", "-N", name, "-e", statement)
+        else:
+            url = f"mongodb://{name}:secret@127.0.0.1/{name}"
+            login = ("mongosh", "--quiet", url, "--eval", statement)
+        return inside(database.container, *login).strip()
+
+    if kind is ResourceKind.MYSQL:
+        fill = (
+            "CREATE TABLE a (t varchar(9)); INSERT INTO a VALUES ('żółć'); CREATE VIEW v AS SELECT * FROM a;"
+            "CREATE TRIGGER b BEFORE INSERT ON a FOR EACH ROW SET NEW.t = 'new'"
+        )
+        change, read = "DELETE FROM a; CREATE TABLE later (id int)", "SHOW TABLES; SELECT * FROM v"
+    else:
+        fill = "db.a.insertOne({t: 'żółć'}); db.a.createIndex({t: 1}, {name: 'own'})"
+        change = "db.a.drop(); db.later.insertOne({})"
+        read = "print(db.getCollectionNames(), db.a.findOne().t, db.a.getIndexes().map(i => i.name))"
+    try:
+        ask(fill)
+        before = ask(read)
+        assert "żółć" in before
+        assert (await database.usage(name))["bytes"] > 0
+        file = tmp_path / "dump"
+        await database.dump(name, file)
+        ask(change)
+        await database.restore(name, file)
+        await database.provision(name, "secret")
+        assert ask(read) == before
+        # A file that does not load leaves the data alone.
+        file.write_bytes(gzip.compress(b"nonsense"))
+        with pytest.raises(UpstreamFailed):
+            await database.restore(name, file)
+        assert ask(read) == before
+    finally:
+        await database.remove(name)
+        await database.remove(f"{name}_new")
 
 
 async def variables(app: dict[str, Any]) -> dict[str, str]:

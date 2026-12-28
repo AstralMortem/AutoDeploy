@@ -26,7 +26,7 @@ class ServicesStatus(Response):
 
 class ResourceIn(BaseModel):
     name: Name
-    kind: Literal["postgres", "redis", "rabbitmq"]
+    kind: Literal["postgres", "redis", "rabbitmq", "mysql", "mongodb"]
 
     def to_dto(self, environment_id: UUID) -> CreateResourceCommand:
         return CreateResourceCommand(

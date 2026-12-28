@@ -146,12 +146,14 @@ class RunBackupCommandHandler(CommandHandler[RunBackupCommand, str]):
 
     async def _contents(self) -> BackupContents:
         async with self._uow:
-            resources = await self._uow.resources.list_ready(ResourceKind.POSTGRES)
+            resources = await self._uow.resources.list_ready()
             applications = await self._uow.applications.list_all()
         existing = await self._engine.volumes()
         return BackupContents(
             databases={
-                item.identifier: f"Database {item.name} ({item.environment.place})" for item in resources
+                (item.kind, item.identifier): f"Database {item.name} ({item.environment.place})"
+                for item in resources
+                if item.kind.dump_suffix
             },
             volumes={
                 volume: f"Volume {name} of {application.label}"
@@ -333,13 +335,14 @@ class RestoreBackupCommandHandler(CommandHandler[RestoreBackupCommand, None]):
             await self._uow.commit()
 
     async def _restore_database(self, backup: Backup, item: BackupItem) -> None:
-        name = item.path.removeprefix("databases/").removesuffix(".dump")
+        name, _, suffix = item.path.removeprefix("databases/").partition(".")
+        kind = next(kind for kind in ResourceKind if kind.dump_suffix == f".{suffix}")
         async with self._uow:
-            resource = await self._uow.resources.get_by_identifier(ResourceKind.POSTGRES, name)
+            resource = await self._uow.resources.get_by_identifier(kind, name)
         if resource is None:
             raise RestoreFailed("The database resource does not exist any more")
         async with self._paused({user.id for user in resource.users}):
-            await self._store.restore_database(backup, item, name)
+            await self._store.restore_database(backup, item, kind, name)
             # Access rights of the new database.
             await self._providers[resource.kind].provision(name, self._cipher.decrypt(resource.password))
 

@@ -152,7 +152,7 @@ export interface Deployment {
   application: { id: string, name: string, environment: EnvironmentRef }
 }
 
-export type ResourceKind = 'postgres' | 'redis' | 'rabbitmq'
+export type ResourceKind = 'postgres' | 'redis' | 'rabbitmq' | 'mysql' | 'mongodb'
 
 export interface Resource {
   id: string
