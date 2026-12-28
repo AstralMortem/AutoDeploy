@@ -7,6 +7,7 @@ from autodeploy.operations.core.application.commands import (
     CheckAlertsCommand,
     CheckCertificatesCommand,
     CopyBackupsCommand,
+    CopyDatabaseCommand,
     FetchBackupCommand,
     PurgeHistoryCommand,
     RestoreBackupCommand,
@@ -25,6 +26,7 @@ from autodeploy.operations.core.application.handlers.backups import (
     RunBackupCommandHandler,
     ScheduleBackupCommandHandler,
 )
+from autodeploy.operations.core.application.handlers.copies import CopyDatabaseCommandHandler
 from autodeploy.operations.core.application.handlers.history import PurgeHistoryCommandHandler
 from autodeploy.operations.core.application.handlers.notifications import SendNotificationCommandHandler
 from autodeploy.operations.core.domain.enums import EventLevel
@@ -33,6 +35,7 @@ from autodeploy.operations.infrastructure.backups import DiskBackupStore
 from autodeploy.operations.infrastructure.certificates import TraefikCertificateProbe
 from autodeploy.operations.infrastructure.notifier import HttpNotifier
 from autodeploy.operations.infrastructure.remote_backups import open_remote
+from autodeploy.resources.core.domain.ids import ResourceID
 from autodeploy.resources.presentation.providers import get_databases, get_providers
 from autodeploy.runtime.presentation.worker_providers import get_engine
 from autodeploy.shared.infrastructure.config import get_config
@@ -58,6 +61,15 @@ async def restore_backup(ctx: JobContext) -> None:
         SAUnitOfWork(), get_backup_store(), get_engine(), get_providers(), get_cipher()
     )
     await handler.handle(RestoreBackupCommand(name=ctx.payload["name"], path=ctx.payload["path"]))
+
+
+@job("database.copy")
+async def copy_database(ctx: JobContext) -> None:
+    handler = CopyDatabaseCommandHandler(
+        SAUnitOfWork(), get_engine(), get_databases(), get_cipher(), get_config().home_dir
+    )
+    url = get_cipher().decrypt(ctx.payload["url"])
+    await handler.handle(CopyDatabaseCommand(ResourceID(UUID(ctx.payload["resource_id"])), url))
 
 
 @job("backup.copy")

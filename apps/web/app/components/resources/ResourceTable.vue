@@ -70,6 +70,10 @@ async function remove(resource: Resource) {
           v-if="row.original.status === 'ready'"
           :resource-id="row.original.id"
         />
+        <CopyDatabase
+          v-if="row.original.status === 'ready' && ['postgres', 'mysql', 'mongodb'].includes(row.original.kind)"
+          :resource="row.original"
+        />
         <ConfirmButton
           title="Rotate password"
           description="The old password stops working and every application using this service is redeployed."

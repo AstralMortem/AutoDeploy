@@ -42,7 +42,7 @@ no destructive cleanup without a dependency check.
 | 22 Backups copied to an S3 bucket | `phase/22-s3-backups` | done (tried against a real S3 server, not against AWS or another provider) |
 | 23 Scheduled jobs | `phase/23-scheduled-jobs` | done |
 | 24 MySQL and MongoDB | `phase/24-more-databases` | done |
-| 25 Copy the data of a database from another server | `phase/25-copy-data` | planned |
+| 25 Copy the data of a database from another server | `phase/25-copy-data` | done (from the same database versions and MariaDB; not from a managed provider) |
 | 26 Predefined applications from official images | `phase/26-catalog` | planned |
 | 27 Permissions for each project | `phase/27-permissions` | planned |
 

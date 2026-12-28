@@ -1,8 +1,11 @@
 """One class per shared service. Every method is idempotent: jobs may run twice."""
 
+import asyncio
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
+from uuid import uuid4
 
 import asyncpg  # type: ignore[import-untyped]
 import httpx
@@ -10,8 +13,22 @@ from redis.asyncio import Redis
 
 from autodeploy.resources.core.application.ports import Databases, IDatabase, IServiceProvider, Providers
 from autodeploy.resources.core.domain.enums import ResourceKind
+from autodeploy.shared.core.application.exceptions import UpstreamFailed
 from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.infrastructure.process import dump_postgres, run
+
+
+async def _outside(image: str, script: str, env: dict[str, str], target: Path) -> None:
+    """Run a tool where the internet can be reached: the shared services have no way out."""
+    name = f"ad-copy-{uuid4().hex[:12]}"
+    options = ("--name", name, "--add-host", "host.docker.internal:host-gateway", "--entrypoint", "sh")
+    names = [part for variable in env for part in ("-e", variable)]  # the values stay out of the arguments
+    with target.open("wb") as file:
+        try:
+            await run("docker", "run", "--rm", *options, *names, image, "-c", script, stdout=file, env=env)
+        except asyncio.CancelledError:
+            await run("docker", "rm", "-f", name)
+            raise
 
 
 class Postgres(IDatabase):
@@ -71,11 +88,27 @@ class Postgres(IDatabase):
         await dump_postgres(self.container, "postgres", name, target)
 
     async def restore(self, name: str, source: Path) -> None:
+        await self._replace(name, source, "-U", "postgres")
+
+    async def fetch(self, url: str, target: Path) -> None:
+        env = {"SOURCE": url, "PGCONNECT_TIMEOUT": "15"}
+        await _outside("postgres:18-alpine", 'pg_dump -Fc -d "$SOURCE"', env, target)
+
+    async def load(self, name: str, password: str, source: Path) -> None:
+        # Inside the container nobody needs a password.
+        options = ("--no-owner", "--no-acl", "--no-publications", "--no-subscriptions")
+        await self._replace(name, source, "-U", name, *options)
+
+    async def _replace(self, name: str, source: Path, *options: str) -> None:
         new = f"{name}_new"
         await self._sql(f"DROP DATABASE IF EXISTS {new} WITH (FORCE)", f"CREATE DATABASE {new} OWNER {name}")
-        command = ("pg_restore", "-U", "postgres", "--exit-on-error", "--single-transaction", "-d", new)
-        with source.open("rb") as file:
-            await run("docker", "exec", "-i", self.container, *command, stdin=file)
+        command = ("pg_restore", *options, "--exit-on-error", "--single-transaction", "-d", new)
+        try:
+            with source.open("rb") as file:
+                await run("docker", "exec", "-i", self.container, *command, stdin=file)
+        except UpstreamFailed:
+            await self._sql(f"DROP DATABASE {new} WITH (FORCE)")
+            raise
         await self._sql(
             f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", f"ALTER DATABASE {new} RENAME TO {name}"
         )
@@ -85,6 +118,15 @@ class Postgres(IDatabase):
         await run(
             *("docker", "exec", self.container, "psql", "-qU", "postgres", "-v", "ON_ERROR_STOP=1", *options)
         )
+
+
+_MYSQL_DUMP = "--single-transaction --routines --triggers --no-tablespaces --set-gtid-purged=OFF"
+# Outside the rows: whoever defined a view or trigger there does not exist here, and MySQL lacks
+# the default collation and one mode of MariaDB.
+_MYSQL_CLEAN = (
+    r"/^INSERT INTO /!{s/DEFINER=`[^`]*`@`[^`]*`//g; s/utf8mb4_uca1400_[a-z0-9_]+/utf8mb4_0900_ai_ci/g;"
+    r"s/NO_AUTO_CREATE_USER,?//g}"
+)
 
 
 class MySQL(IDatabase):
@@ -134,20 +176,44 @@ class MySQL(IDatabase):
         return {variable: f"{scheme}://{name}:{password}@{self.host}:3306/{name}"}
 
     async def dump(self, name: str, target: Path) -> None:
-        options = "--single-transaction --routines --triggers --events --no-tablespaces --set-gtid-purged=OFF"
         with target.open("wb") as file:
-            await self._shell(f"mysqldump -uroot {options} {name} | gzip", stdout=file)
+            await self._shell(f"mysqldump -uroot {_MYSQL_DUMP} --events {name} | gzip", stdout=file)
         with target.open("rb") as file:
             await self._shell("gzip -dc | tail -n 1 | grep -q '^-- Dump completed'", stdin=file)
 
     async def restore(self, name: str, source: Path) -> None:
+        await self._replace(name, source, "mysql -uroot")
+
+    async def fetch(self, url: str, target: Path) -> None:
+        parts = urlsplit(url)
+        env = {
+            "HOST": parts.hostname or "",
+            "PORT": str(parts.port or 3306),
+            "LOGIN": unquote(parts.username or "root"),
+            "MYSQL_PWD": unquote(parts.password or ""),
+            "NAME": unquote(parts.path.strip("/")),
+        }
+        script = f"""
+            mysqldump -h "$HOST" -P "$PORT" -u "$LOGIN" {_MYSQL_DUMP} --column-statistics=0 "$NAME" \\
+                > /tmp/dump || exit
+            sed -E '{_MYSQL_CLEAN}' /tmp/dump | gzip
+        """
+        await _outside("mysql:8.4", script, env, target)
+
+    async def load(self, name: str, password: str, source: Path) -> None:
+        await self._replace(name, source, f"MYSQL_PWD='{password}' mysql -u{name}")
+
+    async def _replace(self, name: str, source: Path, client: str) -> None:
         # A MySQL database cannot be renamed. So load it twice: first to prove that it works.
         trial = f"{name}_new"
-        for database in (trial, name):
-            await self._sql(f"DROP DATABASE IF EXISTS {database}; CREATE DATABASE {database};")
-            with source.open("rb") as file:
-                await self._shell(f"gzip -dc | mysql -uroot {database}", stdin=file)
-        await self._sql(f"DROP DATABASE {trial};")
+        await self._sql(f"GRANT ALL PRIVILEGES ON {trial}.* TO '{name}'@'%';")
+        try:
+            for database in (trial, name):
+                await self._sql(f"DROP DATABASE IF EXISTS {database}; CREATE DATABASE {database};")
+                with source.open("rb") as file:
+                    await self._shell(f"gzip -dc | {client} {database}", stdin=file)
+        finally:
+            await self._sql(f"DROP DATABASE {trial}; REVOKE ALL PRIVILEGES ON {trial}.* FROM '{name}'@'%';")
 
 
 class MongoDB(IDatabase):
@@ -219,15 +285,24 @@ class MongoDB(IDatabase):
     async def restore(self, name: str, source: Path) -> None:
         # A database cannot be renamed. So load it twice: first to prove that it works.
         trial = f"{name}_new"
-        for database in (trial, name):
-            await self._js(f"db.getSiblingDB('{database}').dropDatabase()")
-            with source.open("rb") as file:
-                await self._tool(
-                    "gzip -dc | mongorestore LOGIN --archive --stopOnError "
-                    f"--nsInclude '{name}.*' --nsFrom '{name}.*' --nsTo '{database}.*'",
-                    stdin=file,
-                )
-        await self._js(f"db.getSiblingDB('{trial}').dropDatabase()")
+        try:
+            for database in (trial, name):
+                await self._js(f"db.getSiblingDB('{database}').dropDatabase()")
+                with source.open("rb") as file:
+                    await self._tool(
+                        "gzip -dc | mongorestore LOGIN --archive --stopOnError "
+                        f"--nsFrom '$any$.$collection$' --nsTo '{database}.$collection$'",
+                        stdin=file,
+                    )
+        finally:
+            await self._js(f"db.getSiblingDB('{trial}').dropDatabase()")
+
+    async def fetch(self, url: str, target: Path) -> None:
+        script = 'mongodump --quiet --uri "$SOURCE" --archive=/tmp/dump && gzip -c /tmp/dump'
+        await _outside("mongo:8", script, {"SOURCE": url}, target)
+
+    async def load(self, name: str, password: str, source: Path) -> None:
+        await self.restore(name, source)  # its dumps hold documents, not commands
 
 
 class RedisProvider(IServiceProvider):

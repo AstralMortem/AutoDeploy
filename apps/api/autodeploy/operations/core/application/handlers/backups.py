@@ -295,6 +295,24 @@ class FetchBackupCommandHandler(CommandHandler[FetchBackupCommand, None]):
         await _publish(self._uow, self._store)
 
 
+@asynccontextmanager
+async def paused(engine: IContainerEngine, application_ids: set[ApplicationID]) -> AsyncIterator[None]:
+    """Stop the running containers of these applications for a while."""
+    running = [
+        container.id
+        for application_id in application_ids
+        for container in await engine.application_containers(application_id)
+        if container.is_running
+    ]
+    try:
+        for container in running:
+            await engine.stop(container)
+        yield
+    finally:
+        for container in running:
+            await engine.start(container)
+
+
 class RestoreBackupCommandHandler(CommandHandler[RestoreBackupCommand, None]):
     """Worker only. Puts one database or volume back. The applications using it are stopped meanwhile."""
 
@@ -341,7 +359,7 @@ class RestoreBackupCommandHandler(CommandHandler[RestoreBackupCommand, None]):
             resource = await self._uow.resources.get_by_identifier(kind, name)
         if resource is None:
             raise RestoreFailed("The database resource does not exist any more")
-        async with self._paused({user.id for user in resource.users}):
+        async with paused(self._engine, {user.id for user in resource.users}):
             await self._store.restore_database(backup, item, kind, name)
             # Access rights of the new database.
             await self._providers[resource.kind].provision(name, self._cipher.decrypt(resource.password))
@@ -353,24 +371,8 @@ class RestoreBackupCommandHandler(CommandHandler[RestoreBackupCommand, None]):
         owner = next((item for item in applications if volume in item.volume_names.values()), None)
         if owner is None:
             raise RestoreFailed("The application's volume does not exist any more")
-        async with self._paused({owner.id}):
+        async with paused(self._engine, {owner.id}):
             await self._store.restore_volume(backup, item, volume)
-
-    @asynccontextmanager
-    async def _paused(self, application_ids: set[ApplicationID]) -> AsyncIterator[None]:
-        running = [
-            container.id
-            for application_id in application_ids
-            for container in await self._engine.application_containers(application_id)
-            if container.is_running
-        ]
-        try:
-            for container in running:
-                await self._engine.stop(container)
-            yield
-        finally:
-            for container in running:
-                await self._engine.start(container)
 
 
 class ScheduleBackupCommandHandler(CommandHandler[ScheduleBackupCommand, None]):

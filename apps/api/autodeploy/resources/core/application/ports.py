@@ -48,6 +48,14 @@ class IDatabase(IServiceProvider, Protocol):
         """The old content goes only after the new one was loaded without an error."""
         ...
 
+    async def fetch(self, url: str, target: Path) -> None:
+        """Dump a database of another server."""
+        ...
+
+    async def load(self, name: str, password: str, source: Path) -> None:
+        """Like restore, for a dump of somebody else: with no more rights than the database's own user."""
+        ...
+
 
 type Databases = Mapping[ResourceKind, IDatabase]
 type Providers = Mapping[ResourceKind, IServiceProvider]
