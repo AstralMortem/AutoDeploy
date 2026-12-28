@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, Query
 from autodeploy.identity.presentation.security import current_user, require_admin
 from autodeploy.operations.core.application.commands import (
     DeleteChannelCommand,
+    DisconnectRemoteBackupsCommand,
+    RequestFetchBackupCommand,
     StartBackupCommand,
     TestChannelCommand,
 )
@@ -25,6 +27,7 @@ from autodeploy.operations.presentation.schemas import (
     BackupStatus,
     ChannelIn,
     EventOut,
+    RemoteBackupsIn,
     RestoreIn,
 )
 
@@ -55,6 +58,24 @@ async def backup_status(handler: providers.GetBackupStatus) -> BackupStatus:
 @admin.put("/backups/settings", status_code=204)
 async def save_backup_settings(body: BackupSettings, handler: providers.SaveBackupSettings) -> None:
     await handler.handle(body.to_dto())
+
+
+@admin.put("/backups/remote", status_code=204)
+async def save_remote_backups(body: RemoteBackupsIn, handler: providers.SaveRemoteBackups) -> None:
+    """Copy every backup to a folder of an S3 bucket. Checks that it can be written."""
+    await handler.handle(body.to_dto())
+
+
+@admin.delete("/backups/remote", status_code=204)
+async def disconnect_remote_backups(handler: providers.DisconnectRemoteBackups) -> None:
+    """The copies stay in the bucket."""
+    await handler.handle(DisconnectRemoteBackupsCommand())
+
+
+@admin.post("/backups/remote/{name}/fetch", status_code=202)
+async def fetch_backup(name: str, handler: providers.RequestFetchBackup) -> None:
+    """Download a backup from the bucket, to restore it."""
+    await handler.handle(RequestFetchBackupCommand(name))
 
 
 @admin.post("/backups", status_code=202)

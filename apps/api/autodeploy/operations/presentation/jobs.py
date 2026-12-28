@@ -6,6 +6,8 @@ from uuid import UUID
 from autodeploy.operations.core.application.commands import (
     CheckAlertsCommand,
     CheckCertificatesCommand,
+    CopyBackupsCommand,
+    FetchBackupCommand,
     PurgeHistoryCommand,
     RestoreBackupCommand,
     RunBackupCommand,
@@ -17,6 +19,8 @@ from autodeploy.operations.core.application.handlers.alerts import (
     CheckCertificatesCommandHandler,
 )
 from autodeploy.operations.core.application.handlers.backups import (
+    CopyBackupsCommandHandler,
+    FetchBackupCommandHandler,
     RestoreBackupCommandHandler,
     RunBackupCommandHandler,
     ScheduleBackupCommandHandler,
@@ -28,6 +32,7 @@ from autodeploy.operations.core.domain.ids import ChannelID
 from autodeploy.operations.infrastructure.backups import DiskBackupStore
 from autodeploy.operations.infrastructure.certificates import TraefikCertificateProbe
 from autodeploy.operations.infrastructure.notifier import HttpNotifier
+from autodeploy.operations.infrastructure.remote_backups import open_remote
 from autodeploy.resources.core.domain.enums import ResourceKind
 from autodeploy.resources.presentation.providers import get_providers
 from autodeploy.runtime.presentation.worker_providers import get_engine
@@ -56,6 +61,20 @@ async def restore_backup(ctx: JobContext) -> None:
         SAUnitOfWork(), get_backup_store(), get_engine(), get_providers(), get_cipher()
     )
     await handler.handle(RestoreBackupCommand(name=ctx.payload["name"], path=ctx.payload["path"]))
+
+
+@job("backup.copy")
+async def copy_backups(ctx: JobContext) -> None:
+    await CopyBackupsCommandHandler(SAUnitOfWork(), get_backup_store(), open_remote).handle(
+        CopyBackupsCommand()
+    )
+
+
+@job("backup.fetch")
+async def fetch_backup(ctx: JobContext) -> None:
+    await FetchBackupCommandHandler(SAUnitOfWork(), get_backup_store(), open_remote).handle(
+        FetchBackupCommand(ctx.payload["name"])
+    )
 
 
 @periodic(300)

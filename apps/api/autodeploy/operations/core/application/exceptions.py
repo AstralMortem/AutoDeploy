@@ -8,6 +8,7 @@ class OperationsErrorCode(StrEnum):
     NOT_RESTORABLE = auto()
     BACKUP_FAILED = auto()
     RESTORE_FAILED = auto()
+    REMOTE_REFUSED = auto()
     CHANNEL_NOT_FOUND = auto()
     CHANNEL_NEEDS_SECRET = auto()
     NOTIFICATION_FAILED = auto()
@@ -27,6 +28,12 @@ class BackupFailed(ApplicationError):
 
 class RestoreFailed(ApplicationError):
     code: StrEnum = OperationsErrorCode.RESTORE_FAILED
+
+
+class RemoteRefused(UpstreamFailed):
+    """The bucket cannot be used."""
+
+    code: StrEnum = OperationsErrorCode.REMOTE_REFUSED
 
 
 class ChannelNotFound(NotFound):

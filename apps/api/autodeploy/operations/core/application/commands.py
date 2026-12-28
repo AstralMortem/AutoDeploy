@@ -49,6 +49,37 @@ class ScheduleBackupCommand(Command):
 
 
 @dataclass(slots=True, frozen=True)
+class SaveRemoteBackupsCommand(Command):
+    endpoint: str
+    bucket: str
+    folder: str
+    region: str
+    access_key: str
+    secret_key: str | None = field(repr=False)  # None: keep it
+    keep: int
+
+
+@dataclass(slots=True, frozen=True)
+class DisconnectRemoteBackupsCommand(Command):
+    pass
+
+
+@dataclass(slots=True, frozen=True)
+class RequestFetchBackupCommand(Command):
+    name: str
+
+
+@dataclass(slots=True, frozen=True)
+class CopyBackupsCommand(Command):
+    pass
+
+
+@dataclass(slots=True, frozen=True)
+class FetchBackupCommand(Command):
+    name: str
+
+
+@dataclass(slots=True, frozen=True)
 class SaveAlertPolicyCommand(Command):
     paused_until: datetime | None
     remind_hours: int

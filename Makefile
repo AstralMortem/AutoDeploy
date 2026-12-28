@@ -9,7 +9,9 @@ test-db: ## Throwaway Postgres for tests, kept in memory
 
 check: test format types boundaries ## Everything for the backend: make -j check
 
-test-services: ## Throwaway Redis and RabbitMQ
+test-services: ## Throwaway Redis, RabbitMQ and S3 storage
+	docker start ad-test-s3 2>/dev/null || docker run -d --name ad-test-s3 -p 127.0.0.1:57070:7070 --tmpfs /data \
+	  -e ROOT_ACCESS_KEY=test -e ROOT_SECRET_KEY=test-secret versity/versitygw:v1.12.0 posix /data
 	docker start ad-test-redis ad-test-rabbitmq 2>/dev/null || { \
 	  docker run -d --name ad-test-redis -p 127.0.0.1:56379:6379 redis:8-alpine sh -c \
 	    'echo "user default on >test ~* &* +@all" > /data/users.acl; chown redis /data/users.acl; exec docker-entrypoint.sh redis-server --aclfile /data/users.acl' && \

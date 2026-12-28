@@ -1,9 +1,10 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
 from autodeploy.networking.core.application.ports import INetworkingUnitOfWork
 from autodeploy.operations.core.domain.repository import IAuditRepository, IEventRepository
-from autodeploy.operations.core.domain.settings import Backup, BackupItem, Channel
+from autodeploy.operations.core.domain.settings import Backup, BackupItem, Channel, RemoteBackupSettings
 from autodeploy.resources.core.application.ports import IResourcesUnitOfWork
 from autodeploy.shared.core.application.ports.uow import IUnitOfWork
 
@@ -45,6 +46,31 @@ class IBackupStore(Protocol):
         ...
 
     async def restore_volume(self, backup: Backup, item: BackupItem, volume: str) -> None: ...
+
+
+class IRemoteBackups(Protocol):
+    """Copies of the backups in a bucket. A copy is listed only when all of it is there."""
+
+    async def check(self) -> None:
+        """Raise when the bucket cannot be written, or its folder belongs to another server."""
+        ...
+
+    async def list_all(self) -> list[Backup]:
+        """Newest first."""
+        ...
+
+    async def upload(self, backup: Backup) -> None: ...
+
+    async def prune(self, keep: int) -> None:
+        """Remove all but the newest ones, and what is left of interrupted copies."""
+        ...
+
+    async def fetch(self, backup: Backup) -> None:
+        """Put it back among the backups on this server."""
+        ...
+
+
+type OpenRemoteBackups = Callable[[RemoteBackupSettings], IRemoteBackups]
 
 
 class INotifier(Protocol):

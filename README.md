@@ -102,6 +102,7 @@ Celery needs one extra setting with the shared Redis: see [Celery with the share
 | Restore one database | **Settings > Backups** |
 | Get alerts in Slack, Discord or Telegram | **Alerts > Configuration** |
 | Use the API, or connect an AI assistant | **Account > API tokens**, then see [API and MCP](docs/integrations.md) |
+| Copy backups off the server | **Settings > Backups > Copy to a bucket** |
 | Back up now | `sudo ./scripts/backup.sh` |
 | Upgrade | `sudo ./scripts/upgrade.sh` |
 | Move here from another platform | [Migration](docs/migration.md) |

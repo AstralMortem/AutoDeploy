@@ -1,14 +1,16 @@
 from datetime import datetime
-from typing import Self
+from typing import Annotated, Self
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import AnyHttpUrl, AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AfterValidator, AnyHttpUrl, AwareDatetime, BaseModel, Field, model_validator
 
 from autodeploy.operations.core.application.commands import (
     RequestRestoreCommand,
     SaveAlertPolicyCommand,
     SaveBackupSettingsCommand,
     SaveChannelCommand,
+    SaveRemoteBackupsCommand,
 )
 from autodeploy.operations.core.domain.enums import ChannelKind, EventLevel
 from autodeploy.operations.core.domain.ids import ChannelID
@@ -60,9 +62,36 @@ class Backup(Response):
     items: list[BackupItem]
 
 
+def _endpoint(value: str) -> str:
+    parts = urlsplit(value if "://" in value else f"https://{value}")
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.path.strip("/") or parts.username:
+        raise ValueError(
+            "enter the address of the storage only, such as https://s3.eu-central-1.amazonaws.com"
+        )
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+class RemoteBackups(Response):
+    endpoint: Annotated[str, AfterValidator(_endpoint)]
+    bucket: str = Field(pattern=r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
+    folder: str = Field(default="autodeploy", pattern=r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$", max_length=200)
+    region: str = Field(default="us-east-1", pattern=r"^[a-z0-9-]+$", max_length=40)
+    access_key: str = Field(min_length=1, max_length=200)
+    keep: int = Field(default=30, ge=1, le=3650)
+
+
+class RemoteBackupsIn(RemoteBackups):
+    secret_key: str | None = Field(default=None, max_length=500, repr=False)  # None: keep it
+
+    def to_dto(self) -> SaveRemoteBackupsCommand:
+        return SaveRemoteBackupsCommand(**self.model_dump())
+
+
 class BackupStatus(Response):
     settings: BackupSettings
     backups: list[Backup]
+    remote: RemoteBackups | None
+    remote_backups: list[Backup]
     running: bool
 
 

@@ -3,7 +3,7 @@
 #
 #   sudo ./scripts/backup.sh
 #
-# Copy it off this server. It contains the encryption key, so store it like a password.
+# It contains the encryption key, so store it like a password. With a bucket in Settings > Backups it is copied there.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 [[ $# -eq 0 ]] || die "unknown argument $1. See --help"
@@ -14,4 +14,4 @@ step "Backing up databases, volumes and settings" docker exec ad-worker python -
 backup=$(value AUTODEPLOY_HOME)/backups/$(grep -E '^[0-9]{8}-[0-9]{6}' "$LOG" | tail -n 1)
 size=$(du -sh "$backup" 2>/dev/null | cut -f1) || true
 note "$BOLD$backup$RESET${size:+ ($size)}"
-note "Copy it off this server, and store it like a password: it contains the encryption key"
+note "It contains the encryption key: store it like a password, also off this server (Settings > Backups)"

@@ -1,9 +1,12 @@
 from typing import Annotated
 
 from autodeploy.operations.core.application.handlers.backups import (
+    DisconnectRemoteBackupsCommandHandler,
     GetBackupStatusQueryHandler,
+    RequestFetchBackupCommandHandler,
     RequestRestoreCommandHandler,
     SaveBackupSettingsCommandHandler,
+    SaveRemoteBackupsCommandHandler,
     StartBackupCommandHandler,
 )
 from autodeploy.operations.core.application.handlers.history import (
@@ -18,6 +21,7 @@ from autodeploy.operations.core.application.handlers.notifications import (
     TestChannelCommandHandler,
 )
 from autodeploy.operations.infrastructure.notifier import HttpNotifier
+from autodeploy.operations.infrastructure.remote_backups import open_remote
 from autodeploy.shared.infrastructure.crypto import get_cipher
 from autodeploy.shared.presentation.http.wiring import provide
 from autodeploy.unit_of_work import SAUnitOfWork
@@ -33,6 +37,17 @@ SaveBackupSettings = Annotated[
 StartBackup = Annotated[StartBackupCommandHandler, provide(lambda: StartBackupCommandHandler(SAUnitOfWork()))]
 RequestRestore = Annotated[
     RequestRestoreCommandHandler, provide(lambda: RequestRestoreCommandHandler(SAUnitOfWork()))
+]
+SaveRemoteBackups = Annotated[
+    SaveRemoteBackupsCommandHandler,
+    provide(lambda: SaveRemoteBackupsCommandHandler(SAUnitOfWork(), open_remote, get_cipher())),
+]
+DisconnectRemoteBackups = Annotated[
+    DisconnectRemoteBackupsCommandHandler,
+    provide(lambda: DisconnectRemoteBackupsCommandHandler(SAUnitOfWork())),
+]
+RequestFetchBackup = Annotated[
+    RequestFetchBackupCommandHandler, provide(lambda: RequestFetchBackupCommandHandler(SAUnitOfWork()))
 ]
 GetAlertSettings = Annotated[
     GetAlertSettingsQueryHandler, provide(lambda: GetAlertSettingsQueryHandler(SAUnitOfWork()))
