@@ -53,6 +53,8 @@ class RemoveApplicationCommandHandler(CommandHandler[RemoveApplicationCommand, N
         for container in await self._engine.application_containers(cmd.application_id):
             await self._engine.stop(container.id)
             await self._engine.remove(container.id)
+        for job in await self._engine.job_containers(cmd.application_id):
+            await self._engine.remove(job)
         for tag in await self._engine.application_images(cmd.application_id):
             await self._engine.remove_image(tag)
         async with self._uow:

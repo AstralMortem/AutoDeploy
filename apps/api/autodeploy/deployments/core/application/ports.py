@@ -3,7 +3,11 @@ from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
 from autodeploy.deployments.core.domain.entities import Commit
-from autodeploy.deployments.core.domain.repository import IDeploymentLogRepository, IDeploymentRepository
+from autodeploy.deployments.core.domain.repository import (
+    IDeploymentLogRepository,
+    IDeploymentRepository,
+    IJobRunRepository,
+)
 from autodeploy.operations.core.domain.repository import IEventRepository
 from autodeploy.projects.core.application.ports import IApplicationsUnitOfWork
 from autodeploy.projects.core.domain.repository import IVariableRepository
@@ -16,6 +20,8 @@ class IDeploymentsUnitOfWork(IApplicationsUnitOfWork, Protocol):
     def deployments(self) -> IDeploymentRepository: ...
     @property
     def deployment_logs(self) -> IDeploymentLogRepository: ...
+    @property
+    def job_runs(self) -> IJobRunRepository: ...
     @property
     def variables(self) -> IVariableRepository: ...
     @property

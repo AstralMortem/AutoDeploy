@@ -7,6 +7,7 @@ core/application/ports.py, and this satisfies all of them (docs/adr.md, decision
 from autodeploy.deployments.infrastructure.repository import (
     SADeploymentLogRepository,
     SADeploymentRepository,
+    SAJobRunRepository,
 )
 from autodeploy.github.infrastructure.repository import SAInstallationRepository, SAWebhookEventRepository
 from autodeploy.identity.infrastructure.repository import (
@@ -72,6 +73,10 @@ class SAUnitOfWork(BaseSAUnitOfWork):
     @property
     def deployment_logs(self) -> SADeploymentLogRepository:
         return SADeploymentLogRepository(self.session)
+
+    @property
+    def job_runs(self) -> SAJobRunRepository:
+        return SAJobRunRepository(self.session)
 
     @property
     def resources(self) -> SAResourceRepository:

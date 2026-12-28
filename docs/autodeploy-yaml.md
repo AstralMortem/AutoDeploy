@@ -60,6 +60,30 @@ All are optional. An application without a `port` is a worker: it gets no domain
 | `variables` | `{}` | plain values, visible in the panel |
 | `secrets` | `[]` | names only. Applications that use the same name get the same value |
 | `domains` | `[]` | in addition to the generated one |
+| `jobs` | `[]` | commands on a schedule, see below |
+
+## Scheduled jobs
+
+```yaml
+applications:
+  api:
+    port: 8000
+    jobs:
+      - name: clear-sessions
+        command: python manage.py clearsessions
+        schedule: "0 3 * * *" # minute, hour, day, month, weekday, in UTC
+        timeout_minutes: 10 # default 60
+      - name: import # without a schedule: started by hand
+        command: python manage.py import
+```
+
+A job runs in a container of its own, with the image, variables, services, volumes and limits of the running version of the
+application. Its output is in the application's **Jobs** tab, and a scheduled job that fails raises an alert.
+
+- It does not start while its last run is still going, or while the application is stopped or not deployed.
+- When the server was down, one run makes up for those missed in the last hour.
+- In pull request previews jobs run only by hand.
+- The image needs a shell (`sh`).
 
 ## Dashboards and alerts
 

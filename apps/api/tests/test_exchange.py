@@ -306,7 +306,9 @@ async def test_bad_compose_files(client: httpx.AsyncClient) -> None:
 
 async def test_environment_export(client: httpx.AsyncClient) -> None:
     await installed()
-    app = await make_app(client, memory_mb=256, volumes=[{"name": "data", "path": "/d"}], strategy="recreate")
+    job = {"name": "clean", "command": "true", "schedule": "0 3 * * *"}
+    volumes = [{"name": "data", "path": "/d"}]
+    app = await make_app(client, memory_mb=256, volumes=volumes, strategy="recreate", jobs=[job])
     environment, project = app["environment"]["id"], app["environment"]["project"]["name"]
     prefix = project.replace(" ", "-")
     body = {"name": "db", "kind": "postgres"}
@@ -336,6 +338,7 @@ async def test_environment_export(client: httpx.AsyncClient) -> None:
         "memory_mb": 256,
         "volumes": [{"name": "data", "path": "/d"}],
         "strategy": "recreate",
+        "jobs": [job],
         "services": [{"name": "db", "variable": "DB", "scheme": "postgres"}],
         "variables": {"PRICE": "5$"},
         "secrets": ["KEY"],

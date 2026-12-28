@@ -31,7 +31,7 @@ __all__ = [
 
 async def main() -> None:
     configure_logging(get_config().log_level)
-    worker = Worker({"default": 8, "build": get_config().build_concurrency})
+    worker = Worker({"default": 8, "build": get_config().build_concurrency, "job": 4})
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signum, worker.stopping.set)

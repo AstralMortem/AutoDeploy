@@ -1,7 +1,6 @@
 """Deployments against the local Docker engine."""
 
 import asyncio
-from collections.abc import AsyncIterator
 from uuid import UUID, uuid4
 
 import httpx
@@ -10,33 +9,13 @@ import pytest
 from autodeploy.deployments.core.application.handlers import run
 from autodeploy.deployments.infrastructure.orm import DeploymentORM
 from autodeploy.runtime.core.domain.labels import APP_LABEL
-from autodeploy.runtime.infrastructure.docker import DockerEngine, get_docker
+from autodeploy.runtime.infrastructure.docker import DockerEngine
 from autodeploy.runtime.presentation.jobs import report_runtime
 from autodeploy.shared.infrastructure.db.session import session_scope
 from autodeploy.shared.infrastructure.jobs import Worker
-from autodeploy.unit_of_work import SAUnitOfWork
 from tests.helpers import deploy, drain, log_text, make_app
 
-pytestmark = pytest.mark.docker
-
-
-@pytest.fixture(autouse=True)
-async def docker() -> AsyncIterator[DockerEngine]:
-    """Remove only what this test created."""
-    engine = get_docker()
-    before = {c["Id"] for c in await engine.containers(APP_LABEL)}, await engine.networks()
-    yield engine
-    async with SAUnitOfWork() as uow:
-        apps = [str(application.id) for application in await uow.applications.list_all()]
-        networks = {environment.network for environment in await uow.environments.list_all()}
-    for app in apps:
-        for container in await engine.containers(f"{APP_LABEL}={app}"):
-            if container["Id"] not in before[0]:
-                await engine.remove(container["Id"])
-        for tag in await engine.image_tags(f"{APP_LABEL}={app}"):
-            await engine.remove_image(tag)
-    for network in networks - before[1]:
-        await engine.remove_network(network)
+pytestmark = [pytest.mark.docker, pytest.mark.usefixtures("docker")]
 
 
 async def names(engine: DockerEngine, app_id: str) -> list[str]:

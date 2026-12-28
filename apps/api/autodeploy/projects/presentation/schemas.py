@@ -62,6 +62,13 @@ class Volume(BaseModel):
     path: str = Field(pattern=r"^/[^:\x00]+$", max_length=200)
 
 
+class Job(BaseModel):
+    name: Name
+    command: str = Field(min_length=1, max_length=2000)
+    schedule: str | None = Field(default=None, min_length=1, max_length=100)  # cron, in UTC
+    timeout_minutes: int = Field(default=60, ge=1, le=1440)
+
+
 class AppConfig(BaseModel):
     """The format of each field. How they depend on each other is up to the domain's AppConfig."""
 
@@ -93,6 +100,7 @@ class AppConfig(BaseModel):
     cpus: float = Field(default=1.0, ge=0.1, le=256)
     volumes: list[Volume] = Field(default=[], max_length=20)
     strategy: Literal["rolling", "recreate"] = "rolling"
+    jobs: list[Job] = Field(default=[], max_length=20)
 
 
 class AppCreate(AppConfig):

@@ -47,3 +47,31 @@ class DeploymentLog(Response):
 class DeployIn(BaseModel):
     # A branch, tag or full commit id; empty deploys the configured branch.
     ref: GitRef | None = None
+
+
+class JobRunSummary(Response):
+    id: UUID
+    application_id: UUID
+    name: str
+    command: str
+    created_by: str | None  # None: the schedule
+    status: str
+    in_progress: bool
+    exit_code: int | None
+    error: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class JobRunOut(JobRunSummary):
+    output: str  # its last lines, once it has ended
+
+
+class JobOut(Response):
+    name: str
+    command: str
+    schedule: str | None
+    timeout_minutes: int
+    next_run: datetime | None
+    last_run: JobRunSummary | None

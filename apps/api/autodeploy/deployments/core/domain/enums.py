@@ -34,3 +34,17 @@ class Trigger(StrEnum):
     ROLLBACK = "rollback"
     CREDENTIALS = "credentials"
     RESTORE = "restore"
+
+
+class RunStatus(StrEnum):
+    """Of a job of an application."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+    @property
+    def in_progress(self) -> bool:
+        return self in (RunStatus.QUEUED, RunStatus.RUNNING)

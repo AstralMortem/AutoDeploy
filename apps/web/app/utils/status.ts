@@ -14,6 +14,7 @@ const looks: Record<string, Look> = {
   superseded: { label: 'Replaced', color: 'neutral', icon: 'i-lucide-archive' },
   rolled_back: { label: 'Rolled back', color: 'warning', icon: 'i-lucide-undo-2' },
   failed: { label: 'Failed', color: 'error', icon: 'i-lucide-circle-x' },
+  succeeded: { label: 'Succeeded', color: 'success', icon: 'i-lucide-circle-check' },
   cancelled: { label: 'Cancelled', color: 'neutral', icon: 'i-lucide-ban' },
   // resources
   provisioning: progress('Provisioning'),

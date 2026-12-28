@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from autodeploy.deployments.core.domain.ids import DeploymentID
+from autodeploy.deployments.core.domain.ids import DeploymentID, JobRunID
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.shared.core.application.commands import Command
 
@@ -29,3 +29,26 @@ class RunDeploymentCommand(Command):
     deployment_id: DeploymentID
     job_id: UUID
     attempt: int
+
+
+@dataclass(slots=True, frozen=True)
+class StartJobCommand(Command):
+    application_id: ApplicationID
+    name: str
+    created_by: str
+
+
+@dataclass(slots=True, frozen=True)
+class CancelJobRunCommand(Command):
+    run_id: JobRunID
+
+
+@dataclass(slots=True, frozen=True)
+class ScheduleJobsCommand(Command):
+    pass
+
+
+@dataclass(slots=True, frozen=True)
+class RunJobCommand(Command):
+    run_id: JobRunID
+    job_id: UUID

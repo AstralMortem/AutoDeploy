@@ -2,12 +2,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from autodeploy.deployments.core.domain.enums import DeploymentStatus, Trigger
+from autodeploy.deployments.core.domain.enums import DeploymentStatus, RunStatus, Trigger
 from autodeploy.deployments.core.domain.exceptions import AlreadyFinished, InvalidTransition, NotRollbackable
-from autodeploy.deployments.core.domain.ids import DeploymentID
+from autodeploy.deployments.core.domain.ids import DeploymentID, JobRunID
 from autodeploy.projects.core.domain.entities import Application
 from autodeploy.projects.core.domain.enums import Source
-from autodeploy.projects.core.domain.value_objects import AppConfig
+from autodeploy.projects.core.domain.ids import ApplicationID
+from autodeploy.projects.core.domain.value_objects import AppConfig, AppJob
 from autodeploy.shared.core.domain import clock
 from autodeploy.shared.core.domain.entities import IDEntity
 
@@ -165,3 +166,54 @@ class LogLine:
     stage: DeploymentStatus
     line: str
     position: int = 0  # assigned when stored
+
+
+@dataclass(slots=True, eq=False)
+class JobRun(IDEntity[JobRunID]):
+    """One run of a job of an application."""
+
+    application_id: ApplicationID
+    name: str
+    command: str
+    timeout_minutes: int
+    created_by: str | None  # None: the schedule
+    created_at: datetime
+    status: RunStatus = RunStatus.QUEUED
+    job_id: UUID | None = None
+    started_at: datetime | None = None  # the container was started
+    finished_at: datetime | None = None
+    exit_code: int | None = None
+    error: str | None = None
+    output: str = ""
+
+    @classmethod
+    def create(cls, application_id: ApplicationID, job: AppJob, created_by: str | None) -> JobRun:
+        return cls(
+            id=JobRunID(),
+            application_id=application_id,
+            name=job.name,
+            command=job.command,
+            timeout_minutes=job.timeout_minutes,
+            created_by=created_by,
+            created_at=clock.now(),
+        )
+
+    @property
+    def container(self) -> str:
+        return f"ad-job-{self.id.value.hex}"
+
+    def assign_job(self, job_id: UUID) -> None:
+        self.job_id = job_id
+
+    def ensure_in_progress(self) -> None:
+        if not self.status.in_progress:
+            raise AlreadyFinished("This run has already finished")
+
+    def start(self) -> None:
+        self.status, self.started_at = RunStatus.RUNNING, clock.now()
+
+    def finish(
+        self, status: RunStatus, *, output: str = "", exit_code: int | None = None, error: str | None = None
+    ) -> None:
+        self.status, self.finished_at = status, clock.now()
+        self.output, self.exit_code, self.error = output, exit_code, error

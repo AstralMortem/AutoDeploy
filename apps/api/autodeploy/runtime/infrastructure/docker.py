@@ -12,9 +12,9 @@ from autodeploy.deployments.core.domain.entities import Deployment
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.runtime.core.application.exceptions import ContainerEngineFailed
 from autodeploy.runtime.core.application.ports import IContainerEngine
-from autodeploy.runtime.core.domain.labels import APP_LABEL, MANAGED
+from autodeploy.runtime.core.domain.labels import APP_LABEL, JOB_LABEL, MANAGED
 from autodeploy.runtime.core.domain.value_objects import AppContainer, ContainerHealth
-from autodeploy.runtime.infrastructure.containers import container_spec
+from autodeploy.runtime.infrastructure.containers import container_spec, job_spec
 from autodeploy.shared.infrastructure.config import get_config
 
 
@@ -181,6 +181,16 @@ class DockerEngine(IContainerEngine):
     async def create_application(self, deployment: Deployment, image: str, variables: dict[str, str]) -> None:
         spec = container_spec(deployment, image, variables, observability=self._observability)
         await self.create(deployment.container, spec)
+
+    async def create_job(
+        self, name: str, deployment: Deployment, image: str, variables: dict[str, str], command: str
+    ) -> None:
+        await self.create(
+            name, job_spec(deployment, image, variables, command, observability=self._observability)
+        )
+
+    async def job_containers(self, application_id: ApplicationID) -> list[str]:
+        return [item["Id"] for item in await self.containers(f"{JOB_LABEL}={application_id}")]
 
     async def create(self, name: str, spec: dict[str, Any]) -> None:
         await self._call("POST", "/containers/create", params={"name": name}, json=spec)
