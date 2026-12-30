@@ -16,6 +16,11 @@ const importing = ref(false)
 const importText = ref('')
 const importSecret = ref(true)
 
+// Not crypto.randomUUID: it is missing when the panel is opened over plain HTTP.
+function randomKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 async function save() {
   const body = rows.value.map(({ name, value, is_secret, is_build, stored }) => ({ name, is_secret, is_build, value: value || (stored ? null : '') }))
   if (await run(() => api(url, { method: 'PUT', body }), 'Saved. Deploy to apply')) await refresh()
@@ -83,6 +88,15 @@ async function importEnv() {
         label="Build"
         class="h-8 items-center"
         title="Also available while building: as a build argument, or as a secret mount if secret"
+      />
+      <UButton
+        v-if="!readonly"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-sparkles"
+        title="Generate a random key"
+        :aria-label="`Generate a random key for ${row.name || 'new variable'}`"
+        @click="row.value = randomKey()"
       />
       <UButton
         v-if="!readonly"
