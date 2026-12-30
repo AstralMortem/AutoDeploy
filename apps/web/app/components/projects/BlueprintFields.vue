@@ -43,13 +43,23 @@ watch(() => status.value === 'success' && !!blueprint.value, value => ready.valu
         :name="`secrets.${name}`"
         help="Every application that lists this secret gets this value."
       >
-        <UInput
-          v-model="secrets[name]"
-          type="password"
-          autocomplete="off"
-          required
-          class="w-full"
-        />
+        <div class="flex gap-2">
+          <UInput
+            v-model="secrets[name]"
+            type="password"
+            autocomplete="off"
+            required
+            class="flex-1"
+          />
+          <UButton
+            color="neutral"
+            variant="soft"
+            icon="i-lucide-sparkles"
+            label="Generate"
+            :aria-label="`Generate a random key for ${name}`"
+            @click="secrets[name] = randomKey()"
+          />
+        </div>
       </UFormField>
     </template>
   </div>

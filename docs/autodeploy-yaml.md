@@ -1,7 +1,8 @@
 # autodeploy.yaml
 
 Describes a whole project in one file. Put it, named `autodeploy.yaml`, in the root of a GitHub repository. **New project > GitHub** then reads it,
-shows what it describes, asks for the secrets, and creates and deploys everything in one step.
+shows what it describes, asks for the secrets, and creates and deploys everything in one step. **Generate** next to a secret fills in
+a random key of 64 hexadecimal characters. Use it for keys of your own, such as `SECRET_KEY`, not for those that another service gave you.
 
 ```yaml
 # Databases, caches and queues: a name of your choice, and postgres, mysql, mongodb, redis or rabbitmq.
