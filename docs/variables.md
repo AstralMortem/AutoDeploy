@@ -5,6 +5,9 @@ Environment variables of one application, in its **Variables** tab. Changes appl
 - **Import .env** adds and overwrites; other variables stay.
 - **Secret**: the value is never shown again, not even to administrators, and is masked in the logs of deployments and
   jobs if it has at least 6 characters. Leave the field empty to keep the stored value.
+- **Generate a random key** (the sparkles button of a row) fills in 64 random hexadecimal characters, for example for `SECRET_KEY`.
+  It replaces the value in the field, and nothing is stored until you save. Copy the key before saving a secret if you need it elsewhere:
+  turn **Secret** off to see it, and on again before you save.
 - All values are stored encrypted, also those that are not secret.
 - Each environment has its own values.
 
