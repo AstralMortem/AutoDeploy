@@ -7,7 +7,10 @@ const repository = defineModel<RepositoryRef>('repository', { required: true })
 const secrets = defineModel<Record<string, string>>('secrets', { required: true })
 const ready = defineModel<boolean>('ready', { required: true })
 
-const { data: blueprint, status, error, execute, clear } = useLazyAsyncData(`blueprint:${props.url}`, () => api<Blueprint>(props.url, { query: repository.value }), { immediate: false })
+const { data: blueprint, status, error, execute, clear } = useLazyAsyncData(`blueprint:${props.url}`, () => api<Blueprint>(props.url, { query: { ...repository.value, installation_id: repository.value.installation_id ?? undefined } }), { immediate: false })
+
+// From a link or a Git URL, not from the list of the GitHub App.
+const isPublic = computed(() => !!repository.value.repository && !repository.value.installation_id)
 
 watch(() => [repository.value.repository, repository.value.branch], ([name, branch]) => {
   clear()
@@ -20,7 +23,22 @@ watch(() => status.value === 'success' && !!blueprint.value, value => ready.valu
 
 <template>
   <div class="space-y-4">
-    <RepositoryFields v-model="repository" />
+    <UAlert
+      v-if="isPublic"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-shield-alert"
+      :title="`github.com/${repository.repository}`"
+      description="Its code will run on your server, with the secrets you enter here. Continue only if you trust it."
+      :actions="[
+        { label: 'Look at the code', to: `https://github.com/${repository.repository}`, target: '_blank' },
+        { label: 'Choose another', color: 'neutral', variant: 'soft', onClick: () => { repository = { repository: null, installation_id: null, branch: null } } }
+      ]"
+    />
+    <RepositoryFields
+      v-else
+      v-model="repository"
+    />
     <UAlert
       v-if="error"
       color="warning"

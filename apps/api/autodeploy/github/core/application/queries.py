@@ -34,7 +34,7 @@ class ListCommitsQuery(Query):
 
 @dataclass(slots=True, frozen=True)
 class ReadBlueprintQuery(Query):
-    installation_id: InstallationID
+    installation_id: InstallationID | None  # None: a public repository, read without a token
     repository: str
     branch: str
 

@@ -14,8 +14,14 @@ const { pending, run } = useAction()
 watch(open, async (isOpen) => {
   if (!isOpen || repository.value.repository) return
   const apps = await Promise.all(props.environment.applications.map(app => api<Application>(`/applications/${app.id}`).catch(() => null)))
+  if (repository.value.repository) return
   const app = apps.find(item => item?.source === 'github')
-  if (app && !repository.value.repository) repository.value = { repository: app.repository, installation_id: app.installation_id, branch: app.branch }
+  if (app) {
+    repository.value = { repository: app.repository, installation_id: app.installation_id, branch: app.branch }
+    return
+  }
+  const git = apps.find(item => item?.git_url?.startsWith('https://github.com/'))
+  if (git) repository.value = { repository: git.git_url!.slice('https://github.com/'.length).replace(/\.git$/, ''), installation_id: null, branch: git.branch }
 })
 
 async function submit() {

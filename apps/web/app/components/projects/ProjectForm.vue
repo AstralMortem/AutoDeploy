@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { RepositoryRef } from '~/utils/types'
 
-const open = ref(false)
+// A "Deploy to AutoDeploy" button leads to /projects?repository=owner/name&branch=main.
+const { repository: linked, branch } = useRoute().query
+const open = ref(!!linked)
 const kind = ref('github')
 const kinds = [
   { label: 'GitHub', value: 'github', icon: 'i-simple-icons-github' },
@@ -13,10 +15,10 @@ const descriptions: Record<string, string> = {
   empty: 'Starts with a production environment.',
   compose: 'Turns a docker-compose.yml into an autodeploy.yaml for your repository.'
 }
-const state = reactive({ name: '', description: '' })
+const state = reactive({ name: linked ? String(linked).split('/')[1] ?? '' : '', description: '' })
 const { pending, run } = useAction()
 
-const repository = ref<RepositoryRef>({ repository: null, installation_id: null, branch: null })
+const repository = ref<RepositoryRef>({ repository: linked ? String(linked) : null, installation_id: null, branch: linked ? String(branch || 'HEAD') : null })
 const secrets = ref<Record<string, string>>({})
 const ready = ref(false)
 

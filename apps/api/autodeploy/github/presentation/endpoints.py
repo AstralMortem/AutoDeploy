@@ -136,7 +136,8 @@ async def commits(
 
 
 async def _read(handler: ReadBlueprintQueryHandler, ref: RepositoryRef) -> Blueprint:
-    query = ReadBlueprintQuery(InstallationID(ref.installation_id), ref.repository, ref.branch)
+    installation = None if ref.installation_id is None else InstallationID(ref.installation_id)
+    query = ReadBlueprintQuery(installation, ref.repository, ref.branch)
     return Blueprint.parse(await handler.handle(query), ref)
 
 

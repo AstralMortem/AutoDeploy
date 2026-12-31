@@ -371,6 +371,37 @@ async def test_project_from_blueprint(client: httpx.AsyncClient, fake: FakeGitHu
     assert len((await client.get("/api/v1/resources")).json()) == 2
 
 
+async def test_blueprint_of_a_public_repository(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without a GitHub App, and never with its access."""
+
+    async def call(method: str, path: str, token: str | None = None, **options: Any) -> Any:
+        assert (method, token, options["params"]) == ("GET", None, {"ref": "HEAD"})
+        if path != "/repos/someone/shop/contents/autodeploy.yaml":
+            raise GitHubNotFound("GitHub answered 404: Not Found")
+        return {
+            "content": base64.b64encode(b"applications: {web: {port: 80}, cache: {image: redis}}").decode()
+        }
+
+    monkeypatch.setattr(get_github(), "call", call)
+    ref = {"repository": "someone/shop", "branch": "HEAD"}
+    found = await client.get("/api/v1/github/blueprint", params=ref)
+    assert [item["name"] for item in found.json()["applications"]] == ["web", "cache"], found.text
+    hidden = await client.get("/api/v1/github/blueprint", params={**ref, "repository": "someone/private"})
+    assert hidden.status_code == 404
+    created = await client.post("/api/v1/github/projects", json={**ref, "name": "shop"})
+    assert created.status_code == 201, created.text
+    project = (await client.get(f"/api/v1/projects/{created.json()['id']}")).json()
+    ids = {item["name"]: item["id"] for item in project["environments"][0]["applications"]}
+    web = (await client.get(f"/api/v1/applications/{ids['web']}")).json()
+    assert (web["source"], web["git_url"], web["branch"], web["repository"]) == (
+        *("git", "https://github.com/someone/shop.git", "HEAD"),
+        None,
+    )
+    assert (await client.get(f"/api/v1/applications/{ids['cache']}")).json()["source"] == "image"
+
+
 async def test_static_site_in_blueprint(client: httpx.AsyncClient, fake: FakeGitHub) -> None:
     fake.blueprint = "applications: {web: {build_strategy: static, domains: [www.example.com]}}"
     found = (await client.get("/api/v1/github/blueprint", params=REF)).json()
