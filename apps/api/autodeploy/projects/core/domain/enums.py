@@ -10,6 +10,7 @@ class Source(StrEnum):
 class BuildStrategy(StrEnum):
     DOCKERFILE = "dockerfile"
     STATIC = "static"
+    AUTO = "auto"
 
 
 class DeployStrategy(StrEnum):

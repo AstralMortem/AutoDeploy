@@ -121,3 +121,9 @@ services are read at that moment, so replacing one does not break rollbacks.
 *Alternatives:* put its files into the image.
 **Decision:** `/api/docs` loads one fixed version from jsDelivr with a checksum (SRI), so a changed file is refused.
 *Trade-off:* the page needs internet access in the browser. About 1.5 MB of files less to ship and update.
+
+## 21. Railpack for repositories without a Dockerfile
+*Alternatives:* Cloud Native Buildpacks (need the Docker socket or a registry), Nixpacks (no longer developed), own templates.
+**Decision:** both steps of Railpack, planning and building, run in the BuildKit container of decision 6. Planning reads files of the
+repository with other tools, so it must not run in the worker, which holds the Docker socket. The version is fixed in `builder.py`.
+*Trade-off:* its images come from `ghcr.io/railwayapp`, and the versions of languages from the internet at the first build.

@@ -19,7 +19,6 @@ passwords, routes, gets certificates, collects logs, deploys again on push and r
 These may come when somebody needs them:
 
 - Docker Compose files run as they are. They can be [converted](migration.md#applications)
-- Buildpacks: a repository needs a Dockerfile, or has to be a [static site](applications.md#build)
 - Images from private registries
 - Alerts by e-mail
 - Cloudflare Tunnel

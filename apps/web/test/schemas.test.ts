@@ -15,6 +15,7 @@ test('an application is checked for the fields that its source shows', () => {
   assert.deepEqual(appErrors({}), ['repository', 'branch'])
   assert.deepEqual(appErrors({ source: 'git', git_url: 'https://user:pw@host/x.git', branch: '-x' }), ['git_url', 'branch'])
   assert.deepEqual(appErrors({ source: 'git', git_url: 'https://gitlab.com/a/b.git', branch: 'main', build_strategy: 'static', static_output: '', dockerfile_path: '' }), ['static_output'])
+  assert.deepEqual(appErrors({ source: 'git', git_url: 'https://gitlab.com/a/b.git', branch: 'main', build_strategy: 'auto', static_output: '', dockerfile_path: '' }), [])
 })
 
 test('settings of an application', () => {

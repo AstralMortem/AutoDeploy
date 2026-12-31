@@ -121,9 +121,10 @@ class AppConfig(BaseModel):
         "deploy. Empty: all do",
         examples=[["apps/api/**"]],
     )
-    build_strategy: Literal["dockerfile", "static"] = Field(
+    build_strategy: Literal["dockerfile", "static", "auto"] = Field(
         default="dockerfile",
-        description="static: run `build_command` and serve `static_output` with a web server",
+        description="static: run `build_command` and serve `static_output` with a web server. "
+        "auto: detect the language with Railpack, no Dockerfile needed",
     )
     build_context: RelativePath = Field(default=".", description="Folder in the repository to build")
     dockerfile_path: RelativePath = Field(default="Dockerfile", description="Relative to `build_context`")

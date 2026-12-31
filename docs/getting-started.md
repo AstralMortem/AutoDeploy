@@ -42,7 +42,8 @@ To install less (no databases) or more (metrics and traces), see [the install op
 
 ## Deploy your first application
 
-The example is a FastAPI application with a database and a Celery worker. Its repository needs a `Dockerfile`.
+The example is a FastAPI application with a database and a Celery worker. Its repository has a `Dockerfile`; without one,
+choose the [build](applications.md#build) **Automatic**.
 
 1. **Connect GitHub.** Open **GitHub**, create the GitHub App, and install it on the repositories you want to deploy.
    See [GitHub](github.md).

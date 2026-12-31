@@ -49,7 +49,7 @@ All are optional. An application without a `port` is a worker: it gets no domain
 | `health_path`, `health_timeout` | none, `60` | a new version goes live once this path answers, within so many seconds |
 | `start_command` | from the image | |
 | `build_context`, `dockerfile_path` | `.`, `Dockerfile` | the second is relative to the first |
-| `build_strategy` | `dockerfile` | `static` builds a website without a Dockerfile |
+| `build_strategy` | `dockerfile` | `static` builds a website without a Dockerfile, `auto` [detects the language](applications.md#build) |
 | `build_command`, `static_output` | none, `dist` | for `static` |
 | `image` | none | run this image instead of building the repository |
 | `auto_deploy`, `watch_paths` | `true`, `[]` | deploy on push, and only when these paths change |

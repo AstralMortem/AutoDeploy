@@ -87,7 +87,7 @@ export interface AppConfig {
   branch: string | null
   auto_deploy: boolean
   watch_paths: string[]
-  build_strategy: 'dockerfile' | 'static'
+  build_strategy: 'dockerfile' | 'static' | 'auto'
   build_context: string
   dockerfile_path: string
   build_command: string | null

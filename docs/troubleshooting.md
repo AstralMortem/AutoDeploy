@@ -23,6 +23,7 @@ The reason is above the log of the deployment. The version before it keeps runni
 | No port, and it fails after some seconds | the container stopped. Its output is in the log |
 | "Could not fetch" | the branch, tag or commit does not exist, or the GitHub App is not installed on the repository |
 | "does not exist in" | the build context and Dockerfile path: the second is relative to the first |
+| "Could not work out how to build" | the build **Automatic** found no known language or no start command. The log says what is missing; see [Build](applications.md#build) |
 | "The build took longer than 30 minutes" | raise [`BUILD_TIMEOUT_MINUTES`](configuration.md#builds) |
 | The build is killed without a message | it ran out of memory: raise [`BUILD_MEMORY_MB`](configuration.md#builds) |
 | "postgres resource ... is provisioning" | the service is not ready yet, or failed. Look at it on the page of the project |

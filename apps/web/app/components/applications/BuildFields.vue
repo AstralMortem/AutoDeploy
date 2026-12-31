@@ -4,6 +4,7 @@ import type { AppConfig } from '~/utils/types'
 const state = defineModel<AppConfig>({ required: true })
 const strategies = [
   { label: 'Dockerfile', value: 'dockerfile', description: 'Build the image your repository describes' },
+  { label: 'Automatic', value: 'auto', description: 'Detect the language, no Dockerfile needed' },
   { label: 'Static site', value: 'static', description: 'Run a build command and serve the files' }
 ]
 </script>
@@ -42,7 +43,7 @@ const strategies = [
         />
       </UFormField>
       <UFormField
-        v-else
+        v-else-if="state.build_strategy === 'static'"
         label="Output directory"
         name="static_output"
         help="Relative to the build context"

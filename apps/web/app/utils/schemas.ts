@@ -90,7 +90,8 @@ export const appConfigSchema = ({ source, build_strategy, metrics_port }: AppCon
   ...sourceFields[source],
   ...(source !== 'image' && {
     build_context: relativePath,
-    ...(build_strategy === 'static' ? { static_output: relativePath, build_command: optional(text(2000)) } : { dockerfile_path: relativePath })
+    ...(build_strategy === 'static' && { static_output: relativePath, build_command: optional(text(2000)) }),
+    ...(build_strategy === 'dockerfile' && { dockerfile_path: relativePath })
   }),
   ...(metrics_port && { metrics_path: urlPath }),
   start_command: optional(text(2000)),
