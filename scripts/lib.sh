@@ -93,7 +93,7 @@ ask() { # <question> <default: y or n>
   local answer hint='y/N'
   [[ $2 != y ]] || hint='Y/n'
   while true; do
-    read -r -p "$BLUE?$RESET $1 $DIM[$hint]$RESET " answer < /dev/tty || die "cancelled"
+    read -r -p "$BLUE?$RESET $1 ${DIM}[$hint]$RESET " answer < /dev/tty || die "cancelled"
     case ${answer:-$2} in [Yy] | [Yy]es) return 0 ;; [Nn] | [Nn]o) return 1 ;; esac
   done
 }

@@ -174,6 +174,7 @@ Logs of a part: docker logs ad-api (also ad-worker, ad-traefik, ad-platform-db)"
     step "Building AutoDeploy" compose build
   fi
   step "Starting AutoDeploy" compose up -d --wait --wait-timeout 180 --remove-orphans
+  # shellcheck disable=SC2034 # read in lib.sh
   FAILURE_HINT=
   if [[ $(value OBSERVABILITY) == true ]]; then
     AUTODEPLOY_ENV=$ENV_FILE "$SOURCE/scripts/observability.sh" up ||

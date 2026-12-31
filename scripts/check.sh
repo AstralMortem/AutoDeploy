@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 fail() { echo "FAILED: $*" >&2; exit 1; }
 for script in *.sh; do
   bash -n "$script"
-  [[ $script == lib.sh || $script == check.sh ]] || ./"$script" --help | grep -q "sudo ./scripts/$script" || fail "$script --help"
+  [[ $script == lib.sh || $script == check.sh ]] || [[ $(./"$script" --help) == *"sudo ./scripts/$script"* ]] || fail "$script --help"
 done
 
 run() { bash -c 'set -euo pipefail; . ./lib.sh; '"$1" test "${@:2}" 2>&1; }
