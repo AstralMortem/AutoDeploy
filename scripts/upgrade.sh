@@ -4,6 +4,7 @@
 #   sudo ./scripts/upgrade.sh
 #   sudo AUTODEPLOY_REF=<branch or tag> ./scripts/upgrade.sh
 #
+# A checkout of a release goes to the newest release, one of a branch to the end of that branch.
 # A checkout with local changes is not touched. To go back: check out the old version, run install.sh,
 # then restore.sh with the backup made here.
 set -euo pipefail
@@ -18,7 +19,12 @@ SOURCE=$(value AUTODEPLOY_SOURCE)
 
 fetch() {
   git -C "$SOURCE" fetch -q --tags origin
-  if [[ -n ${AUTODEPLOY_REF:-} ]]; then git -C "$SOURCE" checkout -q "$AUTODEPLOY_REF"; fi
+  local ref=${AUTODEPLOY_REF:-}
+  if [[ -z $ref ]] && ! git -C "$SOURCE" symbolic-ref -q HEAD >/dev/null &&
+    git -C "$SOURCE" describe --tags --exact-match --match 'v*' >/dev/null 2>&1; then
+    ref=$(git -C "$SOURCE" tag | newest_release)
+  fi
+  if [[ $ref ]]; then git -C "$SOURCE" checkout -q "$ref"; fi
   if git -C "$SOURCE" symbolic-ref -q HEAD >/dev/null; then git -C "$SOURCE" merge -q --ff-only; fi
 }
 

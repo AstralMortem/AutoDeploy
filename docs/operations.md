@@ -9,6 +9,13 @@ Ubuntu or Debian, x86-64 or arm64, 1 GB of memory (2 GB with the shared services
 and 10 GB of free disk.
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/AstralMortem/AutoDeploy/main/scripts/install.sh | sudo bash
+```
+
+This puts the newest release into `/opt/autodeploy/source` and runs the installer from there. For settings write them after `sudo`:
+`| sudo PROFILE=minimal bash`. Or get the source yourself, and read it first:
+
+```bash
 git clone https://github.com/AstralMortem/AutoDeploy.git && cd AutoDeploy
 sudo ./scripts/install.sh                                              # asks what to install
 sudo PROFILE=minimal ./scripts/install.sh                              # platform only
@@ -20,6 +27,9 @@ sudo PROFILE=full ./scripts/install.sh                                 # everyth
 | `minimal` | the panel: api, worker, Traefik and their database |
 | `standard` (default) | the panel, shared PostgreSQL, Redis and RabbitMQ; observability if the server has about 4 GB of memory |
 | `full` | the same, with observability whatever the memory |
+
+For a release it downloads ready images. For a branch, a changed checkout, or when there are none, it builds them on the
+server, which takes some minutes.
 
 Without a terminal, or with `--yes`, it asks nothing and installs `standard`. When a step fails, it shows the end of the output and
 where the rest is. Running it again is safe: settings and data are kept.

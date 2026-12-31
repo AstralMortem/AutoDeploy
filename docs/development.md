@@ -48,6 +48,16 @@ One branch for each piece of work, merged into `main` with `--no-ff`. The checks
 All of this shows up in [`/api/docs`](api.md#try-it-out). With one of the `TAGS` in `autodeploy/mcp.py` the endpoint is also a tool for AI assistants, so
 keep the texts short: they fill the context of the assistant. The name of the function is the name of the tool, so do not rename it.
 
+## Make a release
+
+```bash
+git tag v1.2.0 && git push origin v1.2.0
+```
+
+The workflow **Release** builds the images for x86-64 and arm64 and puts them into the GitHub registry. The installer offers the highest
+version without a suffix, so `v1.3.0-rc1` reaches only those who ask for it. After the very first release make both packages public:
+**Packages > api > Package settings > Change visibility**, and the same for `worker`. Until then servers build the images themselves.
+
 ## This documentation
 
 The pages are the Markdown files in `docs`, and `mkdocs.yml` has the menu. They are written to be read on GitHub too, so link

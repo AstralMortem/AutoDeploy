@@ -1,12 +1,14 @@
 # Upgrade
 
 ```bash
-sudo ./scripts/upgrade.sh
+sudo /opt/autodeploy/source/scripts/upgrade.sh   # installed with curl
+sudo ./scripts/upgrade.sh                        # in your own checkout
 ```
 
-It makes a [backup](backups.md), fetches the newest version, builds it, updates the database and restarts the panel. Applications and
+It makes a [backup](backups.md), fetches the newest version, downloads or builds it, updates the database and restarts the panel. Applications and
 their traffic keep running, except for a moment while Traefik restarts if its own settings changed.
 
+- An installed release goes to the newest release. A checkout of a branch, such as `main`, goes to its newest commit.
 - For a certain version: `sudo AUTODEPLOY_REF=<branch or tag> ./scripts/upgrade.sh`.
 - A checkout with local changes is refused. See them with `git status`.
 - New settings are added to `platform.env` with their defaults. Yours are never changed.
