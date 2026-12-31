@@ -144,6 +144,43 @@ async def test_static_site(client: httpx.AsyncClient, docker: DockerEngine, repo
         assert (await http.get(f"http://{network['IPAddress']}/.git/config")).text == "<h1>hello</h1>"
 
 
+async def test_automatic_build(
+    client: httpx.AsyncClient, docker: DockerEngine, repository: Repository
+) -> None:
+    server = (
+        "const body = require('fs').readFileSync('built', 'utf8')\n"
+        "require('http').createServer((_, answer) => answer.end(body)).listen(process.env.PORT)\n"
+    )
+    package = (
+        '{"scripts": {"build": "echo mode=$MODE token=$TOKEN; echo $MODE > built", "start": "node index.js"}}'
+    )
+    repository.commit("Node", {"web/package.json": package, "web/index.js": server})
+    app = await make_app(client, **SOURCE, build_strategy="auto", build_context="web", port=3000)
+    for mode in ("fast", "slow"):  # a changed value alone builds again
+        variables = [
+            {"name": "TOKEN", "value": "automatic-secret", "is_secret": True, "is_build": True},
+            {"name": "MODE", "value": mode, "is_secret": False, "is_build": True},
+        ]
+        await client.put(f"/api/v1/applications/{app['id']}/variables", json=variables)
+        result = await deploy(client, app["id"])
+        text = await log_text(client, result["id"])
+        assert result["status"] == "active", text
+        assert "automatic-secret" not in text
+        info = await docker.inspect((await names(docker, app["id"]))[0])
+        assert info is not None
+        (network,) = info["NetworkSettings"]["Networks"].values()
+        async with httpx.AsyncClient() as http:
+            assert (await http.get(f"http://{network['IPAddress']}:3000/")).text.strip() == mode
+    image = subprocess.run(["docker", "inspect", result["image"]], capture_output=True, text=True, check=True)
+    assert "automatic-secret" not in image.stdout
+
+
+async def test_automatic_build_of_nothing(client: httpx.AsyncClient, repository: Repository) -> None:
+    repository.commit("Nothing to run", {"notes.txt": "hello"})
+    app = await make_app(client, **SOURCE, build_strategy="auto")
+    assert "Could not work out how to build" in (await deploy(client, app["id"]))["error"]
+
+
 async def test_failures_are_explained(client: httpx.AsyncClient, repository: Repository) -> None:
     repository.commit("Bad", {"Dockerfile": "FROM alpine:3\nRUN echo working; exit 7\n"})
     app = await make_app(client, **SOURCE)

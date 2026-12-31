@@ -6,6 +6,7 @@ AutoDeploy builds it, runs it in Docker, gives it a domain with HTTPS and deploy
 **What you get**
 
 - Deployments from GitHub, any public Git URL or a ready-made image, with live logs and one-click rollback
+- Builds from your Dockerfile, or without one: the language is detected
 - One file in your repository, [`autodeploy.yaml`](docs/autodeploy-yaml.md), that sets up a whole project
 - PostgreSQL, MySQL, MongoDB, Redis and RabbitMQ in one click; the connection URL is handed to your application
 - A catalog of ready applications, such as Grafana, pgAdmin, Gitea and WordPress

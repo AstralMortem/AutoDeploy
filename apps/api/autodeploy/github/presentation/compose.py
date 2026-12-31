@@ -487,6 +487,6 @@ def _compose_source(item: ExportedApplication, comments: list[str]) -> dict[str,
     config = item.config
     if config["source"] == "image":
         return {"image": config["image"]}
-    if config["build_strategy"] == "static":
-        comments.append(f"{item.name}: is a static site without a Dockerfile. Write one for it")
+    if config["build_strategy"] != "dockerfile":
+        comments.append(f"{item.name}: is built without a Dockerfile. Write one for it")
     return {"build": {"context": config["build_context"], "dockerfile": config["dockerfile_path"]}}

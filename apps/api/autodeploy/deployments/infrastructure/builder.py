@@ -6,6 +6,8 @@ container (docs/adr.md, decision 6). Subprocesses get a minimal environment, wit
 
 import asyncio
 import base64
+import hashlib
+import json
 import os
 import shutil
 import tempfile
@@ -39,6 +41,9 @@ server {
 }
 NGINX
 """
+
+# Reads the repository and writes a build plan, which the same image then builds as a BuildKit frontend.
+RAILPACK = "ghcr.io/railwayapp/railpack-frontend:v0.46.2"
 
 
 @dataclass(frozen=True)
@@ -129,6 +134,20 @@ def _static_dockerfile(config: AppConfig) -> str:
     )
 
 
+def _plan_dockerfile(config: AppConfig, names: list[str]) -> str:
+    """Planning runs tools on files of the repository, so it happens in the build container too."""
+    mounts = "".join(f"--mount=type=secret,id={name},env={name} " for name in names)
+    options = "".join(f" --env {name}" for name in names)
+    if not config.start_command:
+        options += " --error-missing-start"
+    return (
+        f"FROM {RAILPACK} AS plan\nCOPY . /src\n"
+        "ARG VARIABLES_HASH\n"  # a changed secret alone would not run the next step again
+        f"RUN {mounts}/railpack prepare /src --plan-out /plan.json{options}\n"
+        "FROM scratch\nCOPY --from=plan /plan.json /\n"
+    )
+
+
 async def _ensure_builder(work: Path, limits: BuildLimits, on_line: OnLine) -> None:
     async def exists() -> bool:
         return await _run("docker", "buildx", "inspect", BUILDER, on_line=lambda _: None) == 0
@@ -171,8 +190,12 @@ async def build(
     if not context.is_dir():
         raise BuildFailed(f"{config.build_context} is not a directory in the repository")
     _inside(source, f"{config.build_context}/.dockerignore")  # read by our side of the build, so check it too
-    if config.build_strategy is BuildStrategy.STATIC:
-        dockerfile = work / "Dockerfile"
+    dockerfile = work / "Dockerfile"
+    if config.build_strategy is BuildStrategy.AUTO:
+        # Railpack takes every variable as a secret, and leaves them out of the image.
+        secrets, arguments = arguments | secrets, {}
+        dockerfile.write_text("# syntax=docker/dockerfile:1\n" + _plan_dockerfile(config, sorted(secrets)))
+    elif config.build_strategy is BuildStrategy.STATIC:
         dockerfile.write_text("# syntax=docker/dockerfile:1\n" + _static_dockerfile(config))
     else:
         dockerfile = _inside(source, f"{config.build_context}/{config.dockerfile_path}")
@@ -180,10 +203,10 @@ async def build(
             raise BuildFailed(f"{config.dockerfile_path} does not exist in {config.build_context}")
     await _ensure_builder(work, limits, on_line)
 
-    command = ["docker", "buildx", "build", "--builder", BUILDER, "--load", "--progress", "plain"]
-    command += ["--provenance=false", "--tag", image, "--file", str(dockerfile)]
+    command = ["docker", "buildx", "build", "--builder", BUILDER, "--progress", "plain", "--provenance=false"]
+    result = ["--load", "--tag", image]
     for name, value in labels.items():
-        command += ["--label", f"{name}={value}"]
+        result += ["--label", f"{name}={value}"]
     for name, value in arguments.items():
         command += ["--build-arg", f"{name}={value}"]
     for name, value in secrets.items():
@@ -194,7 +217,20 @@ async def build(
     minutes = limits.timeout_minutes
     try:
         async with asyncio.timeout(minutes * 60):
-            code = await _run(*command, str(context), on_line=on_line)
+            if config.build_strategy is BuildStrategy.AUTO:
+                digest = hashlib.sha256(json.dumps(secrets, sort_keys=True).encode()).hexdigest()
+                plan = ("--file", str(dockerfile), "--output", f"type=local,dest={work / 'plan'}")
+                hashed = ("--build-arg", f"VARIABLES_HASH={digest}")
+                if await _run(*command, *plan, *hashed, str(context), on_line=on_line):
+                    raise BuildFailed("Could not work out how to build this repository, see the log")
+                dockerfile = work / "plan" / "plan.json"
+                command += [
+                    "--build-arg",
+                    f"BUILDKIT_SYNTAX={RAILPACK}",
+                    "--build-arg",
+                    f"secrets-hash={digest}",
+                ]
+            code = await _run(*command, *result, "--file", str(dockerfile), str(context), on_line=on_line)
     except TimeoutError:
         raise BuildFailed(f"The build took longer than {minutes} minutes") from None
     if code:

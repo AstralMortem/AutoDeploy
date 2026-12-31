@@ -22,6 +22,12 @@ that folder.
 through Corepack. Without a build command the folder is served as it is. Unknown paths answer with `index.html`, so
 single-page applications work.
 
+**Automatic.** For repositories without a Dockerfile. [Railpack](https://railpack.com) detects the language (Node.js, Python, Go, PHP,
+Ruby, Java, Rust and others), installs the dependencies and finds the start command. Set the **port**; the application has to listen on
+the variable `PORT`. If it finds no start command, set one here. For other changes put a `railpack.json` into the build context,
+or set [its variables](https://railpack.com/config/environment-variables), such as `RAILPACK_BUILD_CMD`, and tick **Build**. The
+images are larger than those of a good Dockerfile, and the first build downloads some hundred MB.
+
 Builds run one after another in a separate container with [limits](configuration.md#builds): 2 GB of memory, 2 CPUs and 30
 minutes by default. A Dockerfile can read variables marked **Build**: see [Variables](variables.md#while-building). The build
 command of a static site cannot.

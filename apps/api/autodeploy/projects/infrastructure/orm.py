@@ -60,7 +60,7 @@ class ApplicationORM(EntityORM):
     auto_deploy: Mapped[bool] = mapped_column(default=True)
     watch_paths: Mapped[list[Any]] = mapped_column(default=list)  # empty: every push deploys
 
-    build_strategy: Mapped[str] = mapped_column(String(16), default="dockerfile")  # dockerfile | static
+    build_strategy: Mapped[str] = mapped_column(String(16), default="dockerfile")  # BuildStrategy
     build_context: Mapped[str] = mapped_column(String(200), default=".")
     dockerfile_path: Mapped[str] = mapped_column(String(200), default="Dockerfile")
     build_command: Mapped[str | None] = mapped_column(Text)

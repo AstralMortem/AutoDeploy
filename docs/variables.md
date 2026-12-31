@@ -20,8 +20,9 @@ A variable is only there while the application runs, unless you tick **Build**. 
 | not secret | `ARG NAME`. The value can end up in the image |
 | secret | `RUN --mount=type=secret,id=NAME,env=NAME ...`. The value is not in the image |
 
-Never pass a password as a variable that is not secret. The build command of a static site gets neither: use a Dockerfile if the
-build needs variables.
+Never pass a password as a variable that is not secret. An **Automatic** build gets both as ordinary
+environment variables, and keeps neither in the image. The build command of a static site gets neither: choose another build if it
+needs variables.
 
 ## Variables you do not have to set
 
