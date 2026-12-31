@@ -8,7 +8,7 @@ AutoDeploy builds it, runs it in Docker, gives it a domain with HTTPS and deploy
 - [Deployments](deployments.md) from GitHub, any public Git URL or a ready-made image, with live logs and one-click rollback
 - One file in your repository, [`autodeploy.yaml`](autodeploy-yaml.md), that sets up a whole project
 - [PostgreSQL, MySQL, MongoDB, Redis and RabbitMQ](databases.md) in one click; the connection URL is handed to your application
-- A [catalog](catalog.md) of ready applications, such as Grafana, pgAdmin, Gitea and WordPress
+- A [catalog](catalog.md) of ready applications, such as Nextcloud, WordPress, Ghost, Vaultwarden, Umami and Grafana
 - [Commands on a schedule](jobs.md), with their output and an alert when one fails
 - [Domains](domains.md) with automatic HTTPS, and optional Cloudflare DNS
 - A [temporary copy](github.md#previews-of-pull-requests) of your environment for every pull request

@@ -1,9 +1,12 @@
 // Named by the API, in catalog.yaml, so the scan of the sources does not see them.
 const catalogIcons = [
-  'lucide:cylinder', 'lucide:mail-open', 'simple-icons:adminer', 'simple-icons:gitea',
-  'simple-icons:grafana', 'simple-icons:mariadb', 'simple-icons:meilisearch', 'simple-icons:metabase',
-  'simple-icons:mongodb', 'simple-icons:mysql', 'simple-icons:n8n', 'simple-icons:postgresql',
-  'simple-icons:rabbitmq', 'simple-icons:redis', 'simple-icons:uptimekuma', 'simple-icons:wordpress'
+  'lucide:bot-message-square', 'lucide:cylinder', 'lucide:mail-open', 'lucide:notebook-pen',
+  'lucide:table-2', 'simple-icons:actualbudget', 'simple-icons:adminer', 'simple-icons:directus',
+  'simple-icons:freshrss', 'simple-icons:ghost', 'simple-icons:gitea', 'simple-icons:grafana',
+  'simple-icons:mariadb', 'simple-icons:meilisearch', 'simple-icons:metabase', 'simple-icons:mongodb',
+  'simple-icons:mysql', 'simple-icons:n8n', 'simple-icons:nextcloud', 'simple-icons:postgresql',
+  'simple-icons:rabbitmq', 'simple-icons:redis', 'simple-icons:umami', 'simple-icons:uptimekuma',
+  'simple-icons:vaultwarden', 'simple-icons:wordpress'
 ]
 
 export default defineNuxtConfig({
