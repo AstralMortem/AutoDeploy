@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Where "Deploy to AutoDeploy" buttons lead: a README cannot know the address of the reader's panel. See deploy-button.md -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Deploy to AutoDeploy</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif }
+  body { max-width: 28rem; margin: 15vh auto 0; padding: 0 1rem }
+  h1 { font-size: 1.4rem }
+  label { display: block; margin-bottom: .25rem; font-weight: 600 }
+  input, button { box-sizing: border-box; width: 100%; padding: .6rem .75rem; font: inherit; border-radius: .4rem }
+  input { border: 1px solid GrayText }
+  button { margin-top: .75rem; border: 0; background: #15803d; color: #fff; font-weight: 600; cursor: pointer }
+  small { display: block; margin-top: .25rem }
+  code { overflow-wrap: anywhere }
+</style>
+<h1>Deploy to AutoDeploy</h1>
+<p id="what">This link names no repository on GitHub.</p>
+<form id="form" hidden>
+  <label for="panel">Address of your panel</label>
+  <input id="panel" type="url" required pattern="https?://.+" placeholder="https://panel.example.com" autocomplete="url" aria-describedby="note">
+  <small id="note">Kept only in this browser. Your panel shows what will be created before anything happens.</small>
+  <button>Continue in my panel</button>
+</form>
+<p>No panel yet? <a href="https://github.com/AstralMortem/AutoDeploy#install">Install AutoDeploy</a> on your own server.</p>
+<script>
+  const query = new URLSearchParams(location.search)
+  const repository = query.get('repository') ?? ''
+  const panel = document.getElementById('panel')
+  if (/^[\w.-]+\/[\w.-]+$/.test(repository)) {
+    const name = document.createElement('code')
+    name.textContent = repository
+    document.getElementById('what').replaceChildren(name, ' from GitHub, on your own server.')
+    document.getElementById('form').hidden = false
+    try { panel.value = localStorage.getItem('panel') ?? '' } catch { /* storage is blocked */ }
+  }
+  document.getElementById('form').addEventListener('submit', (event) => {
+    event.preventDefault()
+    const target = new URL('/projects', panel.value) // the field only takes http and https
+    try { localStorage.setItem('panel', target.origin) } catch { /* storage is blocked */ }
+    target.searchParams.set('repository', repository)
+    if (query.get('branch')) target.searchParams.set('branch', query.get('branch'))
+    location.assign(target)
+  })
+</script>
+</html>

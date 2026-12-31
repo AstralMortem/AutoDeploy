@@ -11,7 +11,9 @@ const { pending, run } = useAction()
 async function submit() {
   await run(async () => {
     user.value = await api<User>('/auth/login', { method: 'POST', body: state })
-    await navigateTo('/')
+    // Somebody who came through a "Deploy to AutoDeploy" button goes on to it.
+    const { query } = useRoute()
+    await navigateTo(query.repository ? { path: '/projects', query } : '/')
   })
 }
 </script>

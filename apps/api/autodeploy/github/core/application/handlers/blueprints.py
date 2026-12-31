@@ -78,8 +78,11 @@ def _unfill(project: Project, content: dict[str, Any]) -> dict[str, Any]:
 
 class ReadBlueprintQueryHandler(InstallationQueries, QueryHandler[ReadBlueprintQuery, bytes]):
     async def handle(self, query: ReadBlueprintQuery) -> bytes:
-        repository = await self._repository(query.installation_id, query.repository)
-        content = await self._github.read_file(repository, FILE, query.branch)
+        if query.installation_id is None:
+            content = await self._github.read_public_file(query.repository, FILE, query.branch)
+        else:
+            repository = await self._repository(query.installation_id, query.repository)
+            content = await self._github.read_file(repository, FILE, query.branch)
         if content is None:
             raise BlueprintNotFound(f"{query.repository} has no {FILE} on the branch {query.branch}")
         return content

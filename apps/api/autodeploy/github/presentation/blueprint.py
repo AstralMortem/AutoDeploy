@@ -41,7 +41,10 @@ _Title = Annotated[str, Field(min_length=1, max_length=100)]
 
 
 class RepositoryRef(BaseModel):
-    installation_id: int = Field(description="From the list of repositories")
+    installation_id: int | None = Field(
+        default=None,
+        description="From the list of repositories. Null: any public repository, not deployed on push",
+    )
     repository: Repository
     branch: GitRef = Field(description="Where to read the file", examples=["main"])
 
@@ -90,7 +93,13 @@ class BlueprintApp(AppConfig):
 
     def to_config(self, ref: RepositoryRef) -> DomainAppConfig:
         source: dict[str, Any] = {"source": "image"}
-        if not self.image:
+        if not self.image and ref.installation_id is None:
+            source = {
+                "source": "git",
+                "git_url": f"https://github.com/{ref.repository}.git",
+                "branch": ref.branch,
+            }
+        elif not self.image:
             source = {
                 "source": "github",
                 "installation_id": ref.installation_id,

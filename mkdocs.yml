@@ -51,6 +51,7 @@ nav:
       - Errors: errors.md
   - Reference:
       - autodeploy.yaml: autodeploy-yaml.md
+      - Deploy button: deploy-button.md
       - API: api.md
       - MCP server: mcp.md
       - Configuration: configuration.md

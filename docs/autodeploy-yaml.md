@@ -175,6 +175,7 @@ a renamed one is a new one.
 
 ## Good to know
 
+- Others can deploy your public repository with a [button](deploy-button.md) in its README.
 - You need not write it by hand: it can be made from a `docker-compose.yml`, or exported from a project. See
   [migration](migration.md).
 - **Never write a secret into the file.** Anyone who can read the repository can read it. List its name under `secrets`.

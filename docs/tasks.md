@@ -7,6 +7,7 @@ Where to find what in the panel.
 | Go back to an earlier version | Application > **Deployments** > [**Roll back to this**](deployments.md#roll-back) |
 | Use my own domain | Application > **Domains**, then create its DNS record: [Domains](domains.md) |
 | Deploy a website without a Dockerfile | New application > Build: **Static site** |
+| Let others deploy my project | a [button](deploy-button.md) in its README |
 | Deploy without a Dockerfile | New application > Build: **Automatic** |
 | Deploy only when some folders change | Application > **Settings** > *Only when these paths change* |
 | Apply a changed `autodeploy.yaml` | Project > **Recreate from file** |

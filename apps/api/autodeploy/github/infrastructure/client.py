@@ -130,9 +130,18 @@ class GitHubClient(IGitHubClient):
             for item in await self._repository_call(repository, "GET", "/commits", params=params)
         ]
 
+    async def read_public_file(self, repository: str, path: str, branch: str) -> bytes | None:
+        return await self._read_file(repository, path, branch, None)
+
     async def read_file(self, repository: GitHubRepository, path: str, branch: str) -> bytes | None:
+        token = await self.installation_token(repository.installation_id)
+        return await self._read_file(repository.name, path, branch, token)
+
+    async def _read_file(self, repository: str, path: str, branch: str, token: str | None) -> bytes | None:
         try:
-            data = await self._repository_call(repository, "GET", f"/contents/{path}", params={"ref": branch})
+            data = await self.call(
+                "GET", f"/repos/{repository}/contents/{path}", token, params={"ref": branch}
+            )
         except GitHubNotFound:
             return None
         # A list is a directory; symlinks to elsewhere and files over 1 MB come without content.

@@ -133,3 +133,10 @@ repository with other tools, so it must not run in the worker, which holds the D
 **Decision:** a checkout that is exactly a version tag gets the images with that tag. Anything else is built from the source that is
 there, so what runs always matches the checkout. Compose sees the same local image names either way.
 *Trade-off:* whoever controls the GitHub repository controls the images, as was already so for the source.
+
+## 23. The deploy button goes through a static page
+*Alternatives:* a central service that knows every panel; a link for one panel only.
+**Decision:** a page of the documentation asks for the address of the panel and keeps it in the browser. The link only fills in a form: an
+administrator sees the repository and what it describes, and confirms. Such a repository is read without the token of the GitHub App,
+so a link cannot reach private ones.
+*Trade-off:* the button needs the published documentation.
