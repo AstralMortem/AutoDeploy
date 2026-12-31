@@ -6,8 +6,8 @@
 |---|---|
 | Databases | PostgreSQL, MySQL, MariaDB, MongoDB, Redis, RabbitMQ, Meilisearch, S3 storage |
 | Tools | Adminer, pgAdmin, Mailpit, Gitea |
-| Monitoring | Grafana, Uptime Kuma, Metabase |
-| Applications | n8n, WordPress |
+| Monitoring | Grafana, Uptime Kuma, Umami, Metabase |
+| Applications | n8n, WordPress, Ghost, Nextcloud, Vaultwarden, Directus, NocoDB, Open WebUI, Memos, Actual Budget, FreshRSS |
 
 Press **Install**, choose a name, and where it goes: a new project (administrators only) or an environment that exists.
 The password is shown **once**. After that it is a secret variable of the application.
@@ -23,7 +23,8 @@ The password is shown **once**. After that it is a secret variable of the applic
 
 ## Updates
 
-The tag of the image names a major version. **Deploy** again gets its newest fixes. For another major version change the image in
+The tag of the image names a major version. **Deploy** again gets its newest fixes. Vaultwarden, NocoDB, Open WebUI and Actual Budget
+have no such tag: for them it gets the newest version, so make a backup first. For another major version change the image in
 the settings, and read first how that application upgrades its data.
 
 ## Not in the list

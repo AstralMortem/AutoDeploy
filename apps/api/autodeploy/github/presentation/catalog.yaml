@@ -238,6 +238,24 @@ uptime-kuma:
       volumes: [{ name: data, path: /app/data }]
       variables: { UPTIME_KUMA_DB_TYPE: sqlite }
 
+umami:
+  title: Umami
+  description: Visitor statistics for your sites, without cookies. Uses the shared PostgreSQL
+  category: Monitoring
+  icon: i-simple-icons-umami
+  website: https://umami.is
+  login: "admin and the password umami. Everybody knows it: change it right away"
+  services: { $name-db: postgres }
+  applications:
+    $name:
+      image: ghcr.io/umami-software/umami:3
+      port: 3000
+      health_path: /api/heartbeat
+      health_timeout: 300
+      services: [{ name: $name-db }]
+      variables: { DISABLE_TELEMETRY: "1" }
+      secrets: [APP_SECRET]
+
 metabase:
   title: Metabase
   description: Questions and charts over your databases, for people who do not write SQL
@@ -298,3 +316,189 @@ wordpress:
         export WORDPRESS_DB_USER=${login%%:*} WORDPRESS_DB_PASSWORD=${login#*:}
         export WORDPRESS_DB_HOST=${place%%/*} WORDPRESS_DB_NAME=${place#*/}
         exec docker-entrypoint.sh apache2-foreground
+
+ghost:
+  title: Ghost
+  description: Blogs, newsletters and paid memberships. Uses the shared MySQL
+  category: Applications
+  icon: i-simple-icons-ghost
+  website: https://ghost.org
+  login: "First set the variable url to its address, such as https://blog.example.com, and deploy again. Then open /ghost there: the first visitor creates the owner"
+  services: { $name-db: mysql }
+  applications:
+    $name:
+      image: ghost:6-alpine
+      port: 2368
+      health_path: /ghost/api/admin/site/
+      health_timeout: 300
+      strategy: recreate
+      memory_mb: 1024
+      volumes: [{ name: content, path: /var/lib/ghost/content }]
+      services: [{ name: $name-db }]
+      variables: { url: "http://localhost:2368" }
+      # It wants the address of the database in parts.
+      start_command: |
+        url_=${DATABASE_URL#*://} login=${url_%%@*} place=${url_#*@}
+        export database__client=mysql database__connection__user=${login%%:*} database__connection__password=${login#*:}
+        export database__connection__host=${place%%[:/]*} database__connection__database=${place#*/}
+        exec docker-entrypoint.sh node current/index.js
+
+nextcloud:
+  title: Nextcloud
+  description: Files, calendars and contacts on your own server. Uses the shared PostgreSQL
+  category: Applications
+  icon: i-simple-icons-nextcloud
+  website: https://nextcloud.com
+  login: admin and NEXTCLOUD_ADMIN_PASSWORD
+  services: { $name-db: postgres }
+  applications:
+    $name:
+      image: nextcloud:34-apache
+      port: 80
+      health_path: /status.php
+      health_timeout: 600
+      strategy: recreate
+      memory_mb: 1024
+      volumes: [{ name: files, path: /var/www/html }]
+      services: [{ name: $name-db }]
+      variables:
+        NEXTCLOUD_ADMIN_USER: admin
+        # Only requests for its own domains get here. The proxy says whether they came over HTTPS.
+        NEXTCLOUD_TRUSTED_DOMAINS: "*"
+        TRUSTED_PROXIES: 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+      secrets: [NEXTCLOUD_ADMIN_PASSWORD]
+      # It wants the address of the database in parts.
+      start_command: |
+        url=${DATABASE_URL#*://} login=${url%%@*} place=${url#*@}
+        export POSTGRES_USER=${login%%:*} POSTGRES_PASSWORD=${login#*:}
+        export POSTGRES_HOST=${place%%/*} POSTGRES_DB=${place#*/}
+        exec /entrypoint.sh apache2-foreground
+
+vaultwarden:
+  title: Vaultwarden
+  description: A password manager for the Bitwarden apps. Needs a domain with HTTPS
+  category: Applications
+  icon: i-simple-icons-vaultwarden
+  website: https://github.com/dani-garcia/vaultwarden
+  login: "Nobody can register uninvited. Open /admin with ADMIN_TOKEN, invite your own address under Users, then create the account with it"
+  applications:
+    $name:
+      # Has no tag for a major version.
+      image: vaultwarden/server:latest
+      port: 80
+      health_path: /alive
+      strategy: recreate
+      memory_mb: 256
+      volumes: [{ name: data, path: /data }]
+      variables: { SIGNUPS_ALLOWED: "false" }
+      secrets: [ADMIN_TOKEN]
+
+directus:
+  title: Directus
+  description: An API and a data studio on top of an SQL database. Uses the shared PostgreSQL
+  category: Applications
+  icon: i-simple-icons-directus
+  website: https://directus.io
+  login: admin@example.com and ADMIN_PASSWORD
+  services: { $name-db: postgres }
+  applications:
+    $name:
+      image: directus/directus:12
+      port: 8055
+      health_path: /server/ping
+      health_timeout: 300
+      strategy: recreate
+      memory_mb: 1024
+      volumes: [{ name: uploads, path: /directus/uploads }]
+      services: [{ name: $name-db, variable: DB_CONNECTION_STRING }]
+      variables: { DB_CLIENT: pg, ADMIN_EMAIL: admin@example.com }
+      secrets: [SECRET, ADMIN_PASSWORD]
+
+nocodb:
+  title: NocoDB
+  description: A database that looks like a spreadsheet, as an alternative to Airtable
+  category: Applications
+  icon: i-lucide-table-2
+  website: https://nocodb.com
+  login: The first person to register is the administrator. Do it right away
+  applications:
+    $name:
+      # Has no tag for a major version.
+      image: nocodb/nocodb:latest
+      port: 8080
+      health_path: /api/v1/health
+      health_timeout: 300
+      strategy: recreate
+      memory_mb: 1024
+      volumes: [{ name: data, path: /usr/app/data }]
+      variables: { NC_DISABLE_TELE: "true" }
+      secrets: [NC_AUTH_JWT_SECRET]
+
+open-webui:
+  title: Open WebUI
+  description: A chat for AI models, over Ollama or any API like that of OpenAI. The image has 5 GB
+  category: Applications
+  icon: i-lucide-bot-message-square
+  website: https://openwebui.com
+  login: The first person to register is the administrator. Do it right away, then add a model under Settings > Connections
+  applications:
+    $name:
+      # Its stable releases; there is no tag for a major version.
+      image: ghcr.io/open-webui/open-webui:main
+      port: 8080
+      health_path: /health
+      health_timeout: 900
+      strategy: recreate
+      memory_mb: 2048
+      volumes: [{ name: data, path: /app/backend/data }]
+      secrets: [WEBUI_SECRET_KEY]
+
+memos:
+  title: Memos
+  description: Quick notes in Markdown, for yourself or to share
+  category: Applications
+  icon: i-lucide-notebook-pen
+  website: https://usememos.com
+  login: The first person to register is the administrator. Do it right away
+  applications:
+    $name:
+      image: neosmemo/memos:0
+      port: 5230
+      health_path: /healthz
+      strategy: recreate
+      memory_mb: 256
+      volumes: [{ name: data, path: /var/opt/memos }]
+
+actual:
+  title: Actual Budget
+  description: Personal finances with envelope budgeting. Needs a domain with HTTPS
+  category: Applications
+  icon: i-simple-icons-actualbudget
+  website: https://actualbudget.org
+  login: The first visitor sets the password. Do it right away
+  applications:
+    $name:
+      # Has no tag for a major version.
+      image: actualbudget/actual-server:latest
+      port: 5006
+      health_path: /health
+      strategy: recreate
+      volumes: [{ name: data, path: /data }]
+
+freshrss:
+  title: FreshRSS
+  description: Reads news feeds, also for the apps on your phone
+  category: Applications
+  icon: i-simple-icons-freshrss
+  website: https://freshrss.org
+  login: The first visitor sets it up and creates the administrator. Do it right away and choose SQLite
+  applications:
+    $name:
+      image: freshrss/freshrss:1
+      port: 80
+      strategy: recreate
+      memory_mb: 256
+      volumes:
+        - { name: data, path: /var/www/FreshRSS/data }
+        - { name: extensions, path: /var/www/FreshRSS/extensions }
+      variables: { CRON_MIN: "7,37" }
