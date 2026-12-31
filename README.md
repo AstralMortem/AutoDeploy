@@ -54,3 +54,7 @@ server you can [try it on your computer](docs/local.md).
 | [Architecture](docs/architecture.md) and [decisions](docs/adr.md) | how it is built, and why |
 | [Scope and status](docs/scope.md) | what it is for, what will not come, what was never tried |
 | [Development](docs/development.md) | checks, folders, and publishing this documentation |
+
+## License
+
+[MIT](LICENSE)
