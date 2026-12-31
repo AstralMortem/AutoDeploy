@@ -37,6 +37,7 @@ AUTODEPLOY_ENV=$ENV_FILE "$here/observability.sh" down "${volumes[@]}" || true
 step "Removing the platform" compose --profile services --profile mysql --profile mongodb down --remove-orphans "${volumes[@]}"
 step "Removing networks and images of applications" remove_managed
 ((!delete)) || step "Deleting volumes" delete_volumes
+# shellcheck disable=SC2034 # read in lib.sh
 FAILURE_HINT=
 echo
 ok "Removed. Left in place: $(value AUTODEPLOY_HOME) (settings, encryption key, backups)$( ((delete)) || echo ' and all volumes')"

@@ -97,6 +97,7 @@ for archive in "$BACKUP"/volumes/*.tar.gz; do
   [[ ! -e $archive ]] || step "Restoring volume $(basename "$archive" .tar.gz)" restore_volume "$archive"
 done
 step "Starting the platform" start_all
+# shellcheck disable=SC2034 # read in lib.sh
 FAILURE_HINT=
 echo
 ok "Restored. The applications are being deployed again: follow them in the panel"
