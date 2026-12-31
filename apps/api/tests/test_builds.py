@@ -15,7 +15,6 @@ from autodeploy.deployments.core.domain.entities import Commit
 from autodeploy.deployments.infrastructure import builder
 from autodeploy.deployments.infrastructure.builder import _inside
 from autodeploy.projects.core.domain.ids import ApplicationID
-from autodeploy.runtime.core.domain.labels import APP_LABEL
 from autodeploy.runtime.infrastructure.docker import DockerEngine
 from autodeploy.shared.infrastructure.config import get_config
 from autodeploy.shared.infrastructure.jobs import Worker
@@ -108,7 +107,7 @@ CMD ["sh", "-c", "trap 'exit 0' TERM; sleep 600 & wait"]
     assert (await client.get(f"/api/v1/deployments/{three['id']}")).json()["commit_sha"] == first
 
     # Two images are kept: the first deployment's is gone and can no longer be rolled back to.
-    assert len(await docker.image_tags(f"{APP_LABEL}={app['id']}")) == 2
+    assert len(await docker.application_images(ApplicationID(UUID(app["id"])))) == 2
     assert (await client.post(f"/api/v1/deployments/{one['id']}/rollback")).status_code == 409
     assert (await client.post(f"/api/v1/deployments/{two['id']}/rollback")).status_code == 202
     await drain()
@@ -117,7 +116,7 @@ CMD ["sh", "-c", "trap 'exit 0' TERM; sleep 600 & wait"]
 
     await client.delete(f"/api/v1/applications/{app['id']}")
     await drain()
-    assert await docker.image_tags(f"{APP_LABEL}={app['id']}") == []
+    assert await docker.application_images(ApplicationID(UUID(app["id"]))) == []
 
 
 async def test_static_site(client: httpx.AsyncClient, docker: DockerEngine, repository: Repository) -> None:
@@ -173,6 +172,10 @@ async def test_automatic_build(
             assert (await http.get(f"http://{network['IPAddress']}:3000/")).text.strip() == mode
     image = subprocess.run(["docker", "inspect", result["image"]], capture_output=True, text=True, check=True)
     assert "automatic-secret" not in image.stdout
+    assert len(await docker.application_images(ApplicationID(UUID(app["id"])))) == 2
+    await client.delete(f"/api/v1/applications/{app['id']}")
+    await drain()
+    assert await docker.application_images(ApplicationID(UUID(app["id"]))) == []
 
 
 async def test_automatic_build_of_nothing(client: httpx.AsyncClient, repository: Repository) -> None:

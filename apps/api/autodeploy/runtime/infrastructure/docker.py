@@ -12,7 +12,7 @@ from autodeploy.deployments.core.domain.entities import Deployment
 from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.runtime.core.application.exceptions import ContainerEngineFailed
 from autodeploy.runtime.core.application.ports import IContainerEngine
-from autodeploy.runtime.core.domain.labels import APP_LABEL, JOB_LABEL, MANAGED
+from autodeploy.runtime.core.domain.labels import APP_LABEL, JOB_LABEL, MANAGED, image_repository
 from autodeploy.runtime.core.domain.value_objects import AppContainer, ContainerHealth
 from autodeploy.runtime.infrastructure.containers import container_spec, job_spec
 from autodeploy.shared.infrastructure.config import get_config
@@ -73,13 +73,11 @@ class DockerEngine(IContainerEngine):
     async def has_image(self, name: str) -> bool:
         return await self._call_unless(404, "GET", f"/images/{name}/json")
 
-    async def image_tags(self, label: str) -> list[str]:
-        params = {"filters": json.dumps({"label": [label]})}
+    async def application_images(self, application_id: ApplicationID) -> list[str]:
+        """By name: images built without a Dockerfile have no labels."""
+        params = {"filters": json.dumps({"reference": [image_repository(application_id)]})}
         images = (await self._call("GET", "/images/json", params=params)).json()
         return [tag for image in images for tag in image["RepoTags"] or []]
-
-    async def application_images(self, application_id: ApplicationID) -> list[str]:
-        return await self.image_tags(f"{APP_LABEL}={application_id}")
 
     async def remove_image(self, name: str) -> None:
         """Remove a tag; its layers go with the last one. Images in use stay."""

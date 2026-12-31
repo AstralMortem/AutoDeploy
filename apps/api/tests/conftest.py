@@ -5,6 +5,7 @@ import sys
 from collections.abc import AsyncIterator
 from functools import cache
 from pathlib import Path
+from uuid import UUID
 
 SERVER = "postgresql://postgres:test@127.0.0.1:55432"
 # One database per pytest-xdist process, so test files can run side by side.
@@ -25,6 +26,7 @@ from sqlalchemy import text
 
 from autodeploy.main import create_app
 from autodeploy.models import BaseORM
+from autodeploy.projects.core.domain.ids import ApplicationID
 from autodeploy.runtime.core.domain.labels import APP_LABEL, JOB_LABEL
 from autodeploy.runtime.infrastructure.docker import DockerEngine, get_docker
 from autodeploy.shared.infrastructure.config import get_config
@@ -89,7 +91,7 @@ async def docker() -> AsyncIterator[DockerEngine]:
                 await engine.remove(container["Id"])
         for job in await engine.containers(f"{JOB_LABEL}={app}"):
             await engine.remove(job["Id"])
-        for tag in await engine.image_tags(f"{APP_LABEL}={app}"):
+        for tag in await engine.application_images(ApplicationID(UUID(app))):
             await engine.remove_image(tag)
     for network in networks - before[1]:
         await engine.remove_network(network)
