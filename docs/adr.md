@@ -127,3 +127,9 @@ services are read at that moment, so replacing one does not break rollbacks.
 **Decision:** both steps of Railpack, planning and building, run in the BuildKit container of decision 6. Planning reads files of the
 repository with other tools, so it must not run in the worker, which holds the Docker socket. The version is fixed in `builder.py`.
 *Trade-off:* its images come from `ghcr.io/railwayapp`, and the versions of languages from the internet at the first build.
+
+## 22. Ready images only for releases
+*Alternatives:* build on every server; follow a `latest` image.
+**Decision:** a checkout that is exactly a version tag gets the images with that tag. Anything else is built from the source that is
+there, so what runs always matches the checkout. Compose sees the same local image names either way.
+*Trade-off:* whoever controls the GitHub repository controls the images, as was already so for the source.

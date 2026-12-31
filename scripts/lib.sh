@@ -113,6 +113,19 @@ need_settings() { [[ -r $ENV_FILE ]] || die "cannot read $ENV_FILE. Is AutoDeplo
 value() { sed -n "s/^$1=//p" "$ENV_FILE"; }
 compose() { docker compose --project-directory "$(value AUTODEPLOY_SOURCE)" --env-file "$ENV_FILE" "$@"; }
 
+# The newest of the version tags on standard input. v1.2.0-rc1 and the like are not offered.
+newest_release() { sed 's|.*/||' | grep -xE 'v[0-9]+(\.[0-9]+)*' | sort -rV | head -n 1; }
+
+# <registry folder> <tag> when the checkout is exactly a release of a GitHub repository, else nothing.
+release_images() { # <checkout>
+  local tag name
+  tag=$(git -C "$1" describe --tags --exact-match --match 'v*' 2>/dev/null) || return 0
+  [[ -z $(git -C "$1" status --porcelain) ]] || return 0
+  # Of the repository it came from: a fork may use the same version for something else.
+  name=$(git -C "$1" config remote.origin.url 2>/dev/null | sed -nE 's#^(https://|git@)github\.com[:/](.+)$#\2#p' | sed 's/\.git$//')
+  [[ -z $name ]] || echo "ghcr.io/${name,,} $tag"
+}
+
 # These change the arguments of the script itself, which has not read them yet.
 for argument; do
   shift

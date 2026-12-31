@@ -26,10 +26,11 @@ AutoDeploy builds it, runs it in Docker, gives it a domain with HTTPS and deploy
 On Ubuntu or Debian with root access, 2 GB of memory and ports 80 and 443 free:
 
 ```bash
-git clone https://github.com/AstralMortem/AutoDeploy.git
-cd AutoDeploy
-sudo ./scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/AstralMortem/AutoDeploy/main/scripts/install.sh | sudo bash
 ```
+
+It takes the newest release. To read the script first, or to choose what to install, see
+[Run a server](docs/operations.md#install).
 
 Then follow [Getting started](docs/getting-started.md): DNS, the administrator, domains, and your first application. Without a
 server you can [try it on your computer](docs/local.md).

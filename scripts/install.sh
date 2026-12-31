@@ -3,7 +3,7 @@
 #
 #   sudo ./scripts/install.sh          asks what to install, then shows a link to the panel
 #   sudo ./scripts/install.sh --yes    asks nothing and takes the defaults
-#   curl -fsSL https://your-domain.com/install.sh | sudo AUTODEPLOY_REPO=<git url> bash
+#   curl -fsSL https://raw.githubusercontent.com/AstralMortem/AutoDeploy/main/scripts/install.sh | sudo bash
 #
 # Settings, as variables. They count on the first run; later, edit platform.env and run this again.
 #   PROFILE=minimal       the panel only
@@ -11,7 +11,8 @@
 #   PROFILE=full          + monitoring, whatever the memory
 #   For MySQL and MongoDB add their names to COMPOSE_PROFILES in platform.env, and run this again.
 #   OBSERVABILITY=true    monitoring on or off: dashboards, metrics, traces, log history, alert rules
-#   HTTP_PORT=80  HTTPS_PORT=443  AUTODEPLOY_HOME=/opt/autodeploy  AUTODEPLOY_REF=main
+#   HTTP_PORT=80  HTTPS_PORT=443  AUTODEPLOY_HOME=/opt/autodeploy
+#   AUTODEPLOY_REF=<branch or tag>    only with curl: instead of the newest release
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]:-/nonexistent}")" 2>/dev/null && pwd || true)
@@ -20,10 +21,12 @@ if [[ ! -f $here/lib.sh || ! -f $here/../docker-compose.yml ]]; then
   [[ $EUID -eq 0 ]] || { echo "error: run as root (sudo)" >&2; exit 1; }
   source_dir=${AUTODEPLOY_HOME:-/opt/autodeploy}/source
   if [[ ! -d $source_dir/.git ]]; then
-    [[ -n ${AUTODEPLOY_REPO:-} ]] || { echo "error: set AUTODEPLOY_REPO to the git URL of AutoDeploy" >&2; exit 1; }
+    repo=${AUTODEPLOY_REPO:-https://github.com/AstralMortem/AutoDeploy.git}
     command -v git >/dev/null || { apt-get update -q && apt-get install -yq git ca-certificates; }
-    echo "Downloading AutoDeploy"
-    git clone -q --branch "${AUTODEPLOY_REF:-main}" "$AUTODEPLOY_REPO" "$source_dir"
+    # As newest_release in lib.sh, which is not here yet.
+    ref=${AUTODEPLOY_REF:-$(git ls-remote --tags --refs "$repo" | sed 's|.*/||' | grep -xE 'v[0-9]+(\.[0-9]+)*' | sort -rV | head -n 1)} || true
+    echo "Downloading AutoDeploy ${ref:=main}"
+    git clone -q -c advice.detachedHead=false --branch "$ref" "$repo" "$source_dir"
   fi
   exec bash "$source_dir/scripts/install.sh" "$@"
 fi
@@ -150,11 +153,26 @@ write_settings() {
   if ((new)); then ok "Settings and new secrets in $ENV_FILE"; else ok "Settings kept from $ENV_FILE"; fi
 }
 
+pull_images() { # <registry folder> <tag>
+  local part
+  for part in api worker; do
+    docker pull "$1/$part:$2"
+    docker tag "$1/$part:$2" "autodeploy/$part:local"
+    docker image rm "$1/$part:$2" # only this name, or every release would stay on the disk
+  done
+}
+
 start() {
+  local images version
   FAILURE_HINT="Fix the problem above and run this again: finished steps are quick the second time.
 Logs of a part: docker logs ad-api (also ad-worker, ad-traefik, ad-platform-db)"
-  ((!new)) || note "The first build takes some minutes"
-  step "Building AutoDeploy" compose build
+  read -r images version <<< "$(release_images "$SOURCE")"
+  if [[ $images ]] && docker manifest inspect "$images/worker:$version" >/dev/null 2>&1; then
+    step "Downloading AutoDeploy $version" pull_images "$images" "$version"
+  else
+    ((!new)) || note "The first build takes some minutes"
+    step "Building AutoDeploy" compose build
+  fi
   step "Starting AutoDeploy" compose up -d --wait --wait-timeout 180 --remove-orphans
   FAILURE_HINT=
   if [[ $(value OBSERVABILITY) == true ]]; then

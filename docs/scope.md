@@ -32,6 +32,7 @@ Everything has automatic tests, many of them against real Docker, databases and 
 | Part | What is missing |
 |---|---|
 | Installer, upgrade, restore | they ran as root in an Ubuntu container, not on a clean server. Installing Docker itself was not tried |
+| Releases | the workflow that publishes the images, and an installation from them |
 | GitHub | deploy on push, previews and checks ran against a simulated GitHub, not with a real App |
 | Domains | certificates from Let's Encrypt, and the connection to Cloudflare |
 | Backups in a bucket | AWS and other providers |

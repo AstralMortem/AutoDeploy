@@ -1,0 +1,20 @@
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read, packages: write }
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env: { TOKEN: "${{ github.token }}" }
+      # scripts/install.sh looks for the worker, so it comes last.
+      - run: |
+          for part in api worker; do
+            docker buildx build --platform linux/amd64,linux/arm64 --target "$part" --push \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --tag "ghcr.io/${GITHUB_REPOSITORY,,}/$part:$GITHUB_REF_NAME" .
+          done

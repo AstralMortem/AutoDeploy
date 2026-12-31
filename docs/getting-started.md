@@ -20,9 +20,7 @@ Two parts: install AutoDeploy on a server, then deploy a first application.
 **Step 2. Run the installer.** It installs Docker if it is missing, asks two questions, and is safe to run again.
 
 ```bash
-git clone https://github.com/AstralMortem/AutoDeploy.git
-cd AutoDeploy
-sudo ./scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/AstralMortem/AutoDeploy/main/scripts/install.sh | sudo bash
 ```
 
 **Step 3. Create the administrator.** Open the link the installer prints: `http://<server-ip>/setup?token=...`

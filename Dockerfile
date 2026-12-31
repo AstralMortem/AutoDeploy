@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # One image, two commands: the API (default) and the worker.
-FROM node:24-alpine AS web
+# The result is the same for every CPU, so a release for arm64 does not emulate this step.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /web
 RUN corepack enable
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NUXT_TELEMETRY_DISABLED=1
